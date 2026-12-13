@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Replace the partial Flux port with the full 303c0604 runtime, network Sync, typed directives and callback-scoped tracking. This breaks previous callers.
+- Load Primitives and Inspect on demand from the same Interfacer model. Rebuild modal dialogs with Presence and Overlay. Share Virtualizer geometry across keyed and reusable collections.
+- Add the migration guide, audit rules, headless suites, compile-fail fixtures, two-client acceptance place and reproducible comparisons. Studio execution remains pending.
+
+## Earlier public 0.5.2 port
+
 - Port Flux v0.5.2 keyed mapping and mapper empty fallbacks, change-only listeners and signal bridging, merged property views, async pre-flush deduplication, flex configuration, layout scale and tween snapping.
 - Keep the previous evaluator and Interfacer-specific extras unchanged in this checkpoint. Native acceptance and the full Flux sync are still pending.
 

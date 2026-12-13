@@ -3,7 +3,7 @@
 InterfacerPrimitives: headless UI primitives and shared Roblox coordinators for Interfacer.
 
 ```luau
-local press = InterfacerPrimitives.Pressable.New(button, { onPress = save })
+local press = InterfacerPrimitives.Pressable.New(button, { OnPress = save })
 ```
 ]]
 

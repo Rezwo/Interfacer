@@ -703,7 +703,7 @@ prop("color · sRGB, linear and Oklab conversions round-trip", function(g)
 	near(Color.SRGB.ToLinear(Color.SRGB.FromLinear(c)), c, 1e-5, "sRGB toLinear∘fromLinear")
 	near(Color.SRGB.FromLinear(Color.SRGB.ToLinear(c)), c, 1e-5, "sRGB fromLinear∘toLinear")
 	near(Oklab.ToLinear(Oklab.FromLinear(c), false), c, 1e-5, "Oklab toLinear∘fromLinear")
-	const lab = Oklab.fromRGB(c)
+	const lab = Oklab.FromRGB(c)
 	near(Oklab.ToRGB(lab, false), c, 1e-5, "Oklab toRGB∘fromRGB")
 	if c.R == c.G and c.G == c.B then
 		near(chroma(lab), 0, 1e-5, "a grey sits on the achromatic axis")
@@ -726,7 +726,7 @@ prop("color · lighten shifts L alone, clamps to [0, 1], and lighten(-a) undoes 
 	const c = color(g)
 	const amount = g:float(-1.5, 1.5)
 	g:note("amount %g", amount)
-	const lab = Oklab.fromRGB(c)
+	const lab = Oklab.FromRGB(c)
 	const lit = Oklab.Lighten(lab, amount)
 	near(lit.X, math.clamp(lab.X + amount, 0, 1), 1e-6, "lighten adds to L, clamped to [0, 1]")
 	near(lit.Y, lab.Y, 1e-9, "lighten keeps a")
@@ -744,7 +744,7 @@ prop("color · saturate moves chroma along the hue, stopping at grey", function(
 	const c = color(g)
 	const amount = g:float(-0.5, 0.5)
 	g:note("amount %g", amount)
-	const lab = Oklab.fromRGB(c)
+	const lab = Oklab.FromRGB(c)
 	const sat = Oklab.Saturate(lab, amount)
 	near(sat.X, lab.X, 1e-9, "saturate keeps L")
 	const before = chroma(lab)
@@ -759,7 +759,7 @@ prop("color · saturate moves chroma along the hue, stopping at grey", function(
 end, { runs = 300 })
 
 test("color · rotateHue rotates around the wheel", function()
-	const lab = Oklab.fromRGB(Color3.new(0.8, 0.2, 0.2))
+	const lab = Oklab.FromRGB(Color3.new(0.8, 0.2, 0.2))
 	const full = Oklab.RotateHue(lab, 360)
 	near(full.Y, lab.Y, 1e-5, "rotateHue 360° ≈ identity (a)")
 	near(full.Z, lab.Z, 1e-5, "rotateHue 360° ≈ identity (b)")
@@ -769,12 +769,12 @@ test("color · rotateHue rotates around the wheel", function()
 	const dh = (hueDeg(rot) - hueDeg(lab)) % 360
 	sert.near(dh, 90, 1e-3, `hue advances 90°, got {dh}`)
 	const c = Color3.new(0.6, 0.3, 0.4)
-	near(Color.RotateHue(c, 45), Oklab.ToRGB(Oklab.RotateHue(Oklab.fromRGB(c), 45)), 1e-6, "rotateHue")
+	near(Color.RotateHue(c, 45), Oklab.ToRGB(Oklab.RotateHue(Oklab.FromRGB(c), 45)), 1e-6, "rotateHue")
 end)
 
 prop("color · grayscale drops chroma and keeps L", function(g)
 	const c = color(g)
-	const lab = Oklab.fromRGB(c)
+	const lab = Oklab.FromRGB(c)
 	const grey = Oklab.Grayscale(lab)
 	near(grey.X, lab.X, 0, "grayscale keeps L")
 	near(grey.Y, 0, 0, "grayscale zeroes a")
@@ -782,7 +782,7 @@ prop("color · grayscale drops chroma and keeps L", function(g)
 	const out = Color.Grayscale(c)
 	near(out.R, out.G, 1e-5, "grayscale is neutral (R = G)")
 	near(out.G, out.B, 1e-5, "grayscale is neutral (G = B)")
-	const back = Oklab.fromRGB(out)
+	const back = Oklab.FromRGB(out)
 	near(back.X, lab.X, 1e-5, "grayscale's Color3 keeps L")
 	near(chroma(back), 0, 1e-5, "grayscale's Color3 has no chroma")
 end, { runs = 300 })
@@ -793,7 +793,7 @@ prop("color · mix lands on its endpoints and follows the Oklab lerp between", f
 	g:note("t %g", t)
 	near(Color.Mix(a, b, 0), a, 1e-5, "mix t=0 is a")
 	near(Color.Mix(a, b, 1), b, 1e-5, "mix t=1 is b")
-	const la, lb = Oklab.fromRGB(a), Oklab.fromRGB(b)
+	const la, lb = Oklab.FromRGB(a), Oklab.FromRGB(b)
 	near(Color.Mix(a, b, t), Oklab.ToRGB(Oklab.Mix(la, lb, t)), 1e-6, "mix is the Oklab lerp")
 	near(Color.Mix(a, b, t), Color.Mix(b, a, 1 - t), 1e-5, "mix(a, b, t) is mix(b, a, 1 - t)")
 end, { runs = 300, regressions = { 2666385905 } })
@@ -832,7 +832,7 @@ prop("color · gamut clip lands in range, keeps hue, and leaves in-gamut colours
 	for _, channel in { clipped.R, clipped.G, clipped.B } do
 		expect(channel >= -1e-6 and channel <= 1 + 1e-6, `clipped channel in range, got {clipped}`)
 	end
-	const back = Oklab.fromRGB(clipped)
+	const back = Oklab.FromRGB(clipped)
 	expect(chroma(back) <= chroma(lab) + 1e-5, "the clip only removes chroma")
 	if chroma(back) > 0.02 then
 		local dh = math.abs(hueDeg(lab) - hueDeg(back))
@@ -853,7 +853,7 @@ sert.laws.codec("color · Oklab <-> sRGB Color3 codec laws", {
 		return Color3.fromRGB(g:int(0, 255), g:int(0, 255), g:int(0, 255))
 	end,
 	encode = function(c)
-		return Oklab.fromRGB(c)
+		return Oklab.FromRGB(c)
 	end,
 	decode = function(lab)
 		const rgb = Oklab.ToRGB(lab, false)
@@ -957,7 +957,7 @@ sert.laws.algebra("color · Oklab.mix midpoint (t = 0.5) commutativity and idemp
 	end,
 })
 
-const anchorLab = Oklab.fromRGB(Color3.new(0.85, 0.25, 0.35))
+const anchorLab = Oklab.FromRGB(Color3.new(0.85, 0.25, 0.35))
 sert.laws.algebra("color · Oklab.rotateHue group action associativity, commutativity, identity and inverse laws", {
 	gen = function(g)
 		return g:float(-360, 360)
@@ -986,8 +986,8 @@ sert.laws.differential("color · Color.mix and Color.contrast match analytical O
 		t = sert.gen.float(0, 1),
 	}),
 	oracle = function(input)
-		const labA = Oklab.fromRGB(input.a)
-		const labB = Oklab.fromRGB(input.b)
+		const labA = Oklab.FromRGB(input.a)
+		const labB = Oklab.FromRGB(input.b)
 		const mixedLab = labA + (labB - labA) * input.t
 		const mixedRgb = Oklab.ToRGB(mixedLab, true)
 
@@ -1067,8 +1067,8 @@ prop(
 			)
 		end
 
-		const lab1 = Oklab.fromRGB(c1)
-		checkVec3(lab1, "Oklab.fromRGB")
+		const lab1 = Oklab.FromRGB(c1)
+		checkVec3(lab1, "Oklab.FromRGB")
 		checkColor3(Oklab.ToRGB(lab1, true), "Oklab.toRGB(gamutClip=true)")
 		checkColor3(Color.SRGB.ToLinear(c1), "sRGB.toLinear")
 		checkColor3(Color.SRGB.FromLinear(c1), "sRGB.fromLinear")
@@ -1120,7 +1120,7 @@ prop(
 		const lighter = Color.Lighten(c1, absDelta)
 		const darker = Color.Lighten(c1, -absDelta)
 		expect(
-			Oklab.fromRGB(darker).X <= lab1.X + 1e-4 and Oklab.fromRGB(lighter).X >= lab1.X - 1e-4,
+			Oklab.FromRGB(darker).X <= lab1.X + 1e-4 and Oklab.FromRGB(lighter).X >= lab1.X - 1e-4,
 			"Oklab lightness monotonicity for lighten/darken"
 		)
 		expect(

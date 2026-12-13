@@ -31,7 +31,7 @@ const _formatted: string = InterfacerInspect.ValueTypes.Format(_val, _vt)
 const _okParse, _parsedVal = InterfacerInspect.ValueTypes.Parse("5", _vt)
 const _def: InterfacerInspect.Value = InterfacerInspect.ValueTypes.Default(_vt)
 const _eq: boolean = InterfacerInspect.ValueTypes.Equal(1, 1)
-const _look: CFrame? = InterfacerInspect.ValueTypes.CFrame.lookAt(Vector3.zero, Vector3.zAxis, Vector3.xAxis)
+const _look: CFrame? = InterfacerInspect.ValueTypes.CFrame.LookAt(Vector3.zero, Vector3.zAxis, Vector3.xAxis)
 const _finiteCf: boolean = InterfacerInspect.ValueTypes.CFrame.IsFinite(CFrame.identity)
 const _phys: PhysicalProperties = InterfacerInspect.ValueTypes.PhysicsStart(nil)
 
@@ -48,7 +48,7 @@ const _nameStrings: InterfacerInspect.AttributeNameStrings = { NameEmpty = "Empt
 const _validMsg: string? = InterfacerInspect.ExplorerTypes.ValidateAttributeName("Speed", _nameStrings)
 
 const _propAdapter: InterfacerInspect.PropertyAdapter = {
-	properties = function(_id: string): { InterfacerInspect.PropertyInfo }
+	Properties = function(_id: string): { InterfacerInspect.PropertyInfo }
 		return { _propInfo }
 	end,
 	Get = function(_id: string, _name: string): any
@@ -62,13 +62,13 @@ const _explorerAdapter: InterfacerInspect.ExplorerAdapter = {
 	SearchAsync = function(_query: string): { InterfacerInspect.ExplorerNode }
 		return {}
 	end,
-	properties = _propAdapter,
+	Properties = _propAdapter,
 	Destroy = function(_self: any) end,
 }
 
 -- Live InstanceTree and InstanceProperties adapters.
-const _treeOpts: InterfacerInspect.InstanceTreeOptions = { Root = workspace, properties = true }
-const _treeWithPropOpts: InterfacerInspect.InstanceTreeOptions = { Root = workspace, properties = { Interval = 0.5 } }
+const _treeOpts: InterfacerInspect.InstanceTreeOptions = { Root = workspace, Properties = true }
+const _treeWithPropOpts: InterfacerInspect.InstanceTreeOptions = { Root = workspace, Properties = { Interval = 0.5 } }
 const _treeAdapter: InterfacerInspect.InstanceTreeAdapter = InterfacerInspect.InstanceTree.Adapter(_treeOpts)
 const _destroyTree: (self: any) -> () = _treeAdapter.Destroy
 const _cleanTree: Interfacer.Cleanable = _treeAdapter

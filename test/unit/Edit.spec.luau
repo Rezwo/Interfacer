@@ -115,10 +115,10 @@ test("edit · Interfacer.Changed rejects a node, a non-function value, empty nam
 	end, "Interfacer.Changed.Text is a node")
 	expectError(function()
 		Interfacer.Edit(label)({ Interfacer.Changed.Attribute({ Level = mirror :: any }) })
-	end, "Interfacer.Changed.attr.Level is a node")
+	end, "Interfacer.Changed.Attribute.Level is a node")
 	expectError(function()
 		Interfacer.Edit(label)({ Interfacer.Changed.Tag({ Boss = mirror :: any }) })
-	end, "Interfacer.Changed.tag.Boss is a node")
+	end, "Interfacer.Changed.Tag.Boss is a node")
 	expectError(function()
 		Interfacer.Changed("Text", "nope" :: any)
 	end, "expects a listener function")
@@ -766,7 +766,7 @@ test("edit · Interfacer.Tag(name, val) replaces prior static, reactive, and Int
 	s:Destroy()
 end)
 
-test("edit · Interfacer.Changed, Interfacer.Changed.attr, and Interfacer.Changed.tag single-arg forms", function()
+test("edit · Interfacer.Changed, Interfacer.Changed.Attribute, and Interfacer.Changed.Tag single-arg forms", function()
 	const label = Instance.new("TextLabel")
 	label.Parent = workspace
 	label:SetAttribute("Score", 1)
@@ -793,12 +793,12 @@ test("edit · Interfacer.Changed, Interfacer.Changed.attr, and Interfacer.Change
 	label:AddTag("Marked")
 	settle()
 	expect(seenText == "hello", "Interfacer.Changed listener received new property value")
-	expect(seenScore == 42, "Interfacer.Changed.attr listener received new attribute value")
-	expect(seenTag == true, "Interfacer.Changed.tag listener received true when tag added")
+	expect(seenScore == 42, "Interfacer.Changed.Attribute listener received new attribute value")
+	expect(seenTag == true, "Interfacer.Changed.Tag listener received true when tag added")
 
 	label:RemoveTag("Marked")
 	settle()
-	expect(seenTag == false, "Interfacer.Changed.tag listener received false when tag removed")
+	expect(seenTag == false, "Interfacer.Changed.Tag listener received false when tag removed")
 
 	const bindable = Instance.new("BindableEvent")
 	expectError(function()
@@ -876,8 +876,8 @@ test("new · flattened tables deduplicate single and map Interfacer.Attribute/In
 	label:AddTag("Tracked")
 	settle()
 	expect(rootTextSeen == 1 and childTextSeen == 1, "both root and flattened Interfacer.Changed listeners fire")
-	expect(rootAttrSeen == 1 and childAttrSeen == 1, "both root and flattened Interfacer.Changed.attr listeners fire")
-	expect(rootTagSeen == 1 and childTagSeen == 1, "both root and flattened Interfacer.Changed.tag listeners fire")
+	expect(rootAttrSeen == 1 and childAttrSeen == 1, "both root and flattened Interfacer.Changed.Attribute listeners fire")
+	expect(rootTagSeen == 1 and childTagSeen == 1, "both root and flattened Interfacer.Changed.Tag listeners fire")
 
 	s:Destroy()
 	p1:Destroy()
@@ -922,7 +922,7 @@ test("new · rightmost nested { base, rest } wins and root still overrides neste
 	sig2:Destroy()
 end)
 
-test("edit · Interfacer.Changed, Interfacer.Changed.attr, and Interfacer.Changed.tag map forms connect listeners", function()
+test("edit · Interfacer.Changed, Interfacer.Changed.Attribute, and Interfacer.Changed.Tag map forms connect listeners", function()
 	const label = Instance.new("TextLabel")
 	label.Parent = workspace
 	label:SetAttribute("Score", 1)
@@ -958,12 +958,12 @@ test("edit · Interfacer.Changed, Interfacer.Changed.attr, and Interfacer.Change
 	label:AddTag("Pinned")
 	settle()
 	expect(seenText == "hello", "Interfacer.Changed map listener received new property value")
-	expect(seenScore == 42, "Interfacer.Changed.attr map listener received new attribute value")
-	expect(seenEventTag == true, "Interfacer.Changed.tag map listener received true when tag added")
+	expect(seenScore == 42, "Interfacer.Changed.Attribute map listener received new attribute value")
+	expect(seenEventTag == true, "Interfacer.Changed.Tag map listener received true when tag added")
 
 	label:RemoveTag("Pinned")
 	settle()
-	expect(seenEventTag == false, "Interfacer.Changed.tag map listener received false when tag removed")
+	expect(seenEventTag == false, "Interfacer.Changed.Tag map listener received false when tag removed")
 
 	label:Destroy()
 	s:Destroy()
@@ -1045,11 +1045,11 @@ test(
 		expect(rootTextSeen == 1 and childTextSeen == 1, "both root and flattened Interfacer.Changed Text listeners fire")
 		expect(
 			rootAttrSeen == 1 and childAttrSeen == 1,
-			"both root and flattened Interfacer.Changed.attr Count listeners fire"
+			"both root and flattened Interfacer.Changed.Attribute Count listeners fire"
 		)
 		expect(
 			rootTagSeen == 1 and childTagSeen == 1,
-			"both root and flattened Interfacer.Changed.tag Tracked listeners fire"
+			"both root and flattened Interfacer.Changed.Tag Tracked listeners fire"
 		)
 
 		s:Destroy()

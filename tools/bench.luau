@@ -434,4 +434,21 @@ bench("motion · spring step (50 active springs)", function(b: any)
 	end)
 end)
 
+bench("virtual collection · variable-height window over 10000 items", function(B: any)
+	const Virtualizer = Interfacer.LoadPrimitives().Virtualizer
+	const Layout = Virtualizer.Layout({
+		Count = 10000,
+		Size = function(Row: number)
+			return 30 + Row % 7
+		end,
+		Gap = 2,
+	})
+	local Offset = 0
+	B:iter(function()
+		Offset = (Offset + 241) % 340000
+		const Range = Virtualizer.Range(Layout, Offset, 650, 2)
+		assert(Range.First <= Range.Last and Range.Last <= 10000)
+	end)
+end)
+
 return true

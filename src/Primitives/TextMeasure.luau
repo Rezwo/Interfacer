@@ -4,7 +4,7 @@
 Cached text measurement via `TextService:GetTextBoundsAsync` with character-width estimation before the async result lands.
 
 ```luau
-local width = TextMeasure.Width("Ctrl+Shift+K", { font = font, size = 14 })
+local width = TextMeasure.Width("Ctrl+Shift+K", { Font = font, Size = 14 })
 ```
 ]]
 

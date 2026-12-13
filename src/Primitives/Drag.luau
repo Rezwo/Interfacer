@@ -5,7 +5,7 @@ Pointer drag tracking for floating elements inside a bounded layer, clamping pos
 snapping. Delegates low-level pointer following to `Pointer`.
 
 ```luau
-local drag = Drag.New({ size = panelSize, area = hostSize, position = Interfacer.Model(position), snap = 24 })
+local drag = Drag.New({ Size = panelSize, Area = hostSize, Position = Interfacer.Model(position), Snap = 24 })
 ```
 ]]
 

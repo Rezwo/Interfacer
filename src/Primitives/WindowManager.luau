@@ -6,10 +6,10 @@ Supports isolated instances via `WindowManager.New()` and `WindowManager.Provide
 
 ```luau
 WindowManager.Configure({
-	load = function(id)
+	Load = function(id)
     return settings.Windows[id]
 end,
-	save = function(id, geometry) settings.Windows[id] = geometry end,
+	Save = function(id, geometry) settings.Windows[id] = geometry end,
 })
 ```
 ]]

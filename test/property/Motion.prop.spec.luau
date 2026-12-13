@@ -221,7 +221,7 @@ test("prop(color): Oklab roundtrip, achromatic gray zero-chroma, mix endpoints, 
 		const c2 = env.Color3.new(case.r2, case.g2, case.B2)
 
 		-- 1. Oklab roundtrip is accurate and never yields negative clamped channels
-		const lab1 = Color.Oklab.fromRGB(c1)
+		const lab1 = Color.Oklab.FromRGB(c1)
 		const back1 = Color.Oklab.ToRGB(lab1, true)
 		assert(back1.R >= 0 and back1.G >= 0 and back1.B >= 0, "clamped oklabToSRGB never negative")
 		assert(back1.R <= 1 and back1.G <= 1 and back1.B <= 1, "clamped oklabToSRGB <= 1")
@@ -231,7 +231,7 @@ test("prop(color): Oklab roundtrip, achromatic gray zero-chroma, mix endpoints, 
 
 		-- 2. Achromatic grays have exact zero chroma (a == 0, b == 0)
 		const grayC = env.Color3.new(case.gray, case.gray, case.gray)
-		const grayLab = Color.Oklab.fromRGB(grayC)
+		const grayLab = Color.Oklab.FromRGB(grayC)
 		assertNear(grayLab.Y, 0, 1e-6, "achromatic gray Oklab a == 0")
 		assertNear(grayLab.Z, 0, 1e-6, "achromatic gray Oklab b == 0")
 

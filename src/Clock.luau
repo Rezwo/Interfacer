@@ -196,7 +196,7 @@ function Clock.Delay<A...>(Seconds: number?, Callback: ((A...) -> ...unknown) | 
 	if not Manual then
 		assert(
 			EngineTask ~= nil and EngineTask.delay ~= nil,
-			"Clock.delay requires a task scheduler or Clock.manual(true)"
+			"Clock.Delay requires a task scheduler or Clock.Manual(true)"
 		)
 		return EngineTask.delay(Seconds, Callback, ...)
 	end
@@ -213,11 +213,11 @@ function Clock.Wait(Seconds: number?): number
 	if not Manual then
 		assert(
 			EngineTask ~= nil and EngineTask.wait ~= nil,
-			"Clock.wait requires a task scheduler or Clock.manual(true)"
+			"Clock.Wait requires a task scheduler or Clock.Manual(true)"
 		)
 		return EngineTask.wait(Seconds)
 	end
-	assert(CanWait(), "Clock.wait on a manual clock needs a yieldable coroutine; run it in a thread a step can resume")
+	assert(CanWait(), "Clock.Wait on a manual clock needs a yieldable coroutine; run it in a thread a step can resume")
 	ScheduleTimer(Seconds, coroutine.running(), VirtualNow, nil)
 	return coroutine.yield()
 end
@@ -268,11 +268,11 @@ function Clock.Connect(PhaseLocal: Phase, Callback: (dt: number) -> ()): () -> (
 		then HeartbeatLocal
 		elseif PhaseLocal == "PreRender" or PhaseLocal == "RenderStepped" then Render
 		else error(
-			`Clock.connect: unknown phase "{PhaseLocal}" (PreRender, RenderStepped, PostSimulation or Heartbeat)`,
+			`Clock.Connect: unknown phase "{PhaseLocal}" (PreRender, RenderStepped, PostSimulation or Heartbeat)`,
 			2
 		)
 	const Live = not Manual
-	assert(not Live or RunService ~= nil, "Clock.connect requires Roblox RunService or Clock.manual(true)")
+	assert(not Live or RunService ~= nil, "Clock.Connect requires Roblox RunService or Clock.Manual(true)")
 	const Entry: Subscriber = { Fn = Callback, Active = true, Live = Live, Conn = nil }
 	const EngineSignal = if Live
 		then (RunService[PhaseLocal] or (if PhaseLocal == "PostSimulation" then RunService.Heartbeat else nil))
@@ -384,7 +384,7 @@ function Clock.Drain()
 			table.clear(Q)
 			table.clear(DeferredOf)
 			QHead, QTail = 1, 0
-			error(`Clock.drain: deferred work did not settle after {DRAIN_LIMIT} calls`, 2)
+			error(`Clock.Drain: deferred work did not settle after {DRAIN_LIMIT} calls`, 2)
 		end
 		const S, Th, Arguments = Q[QHead], Q[QHead + 1], Q[QHead + 2]
 		Q[QHead + 1], Q[QHead + 2], QHead = nil, nil, QHead + 3
@@ -466,16 +466,16 @@ Advances a manual clock by `seconds` in frames of at most `frameLength` seconds 
 Calling `step(0)` runs one zero-length frame: due timers, frame subscribers, a Interfacer frame step, and deferred work.
 ]]
 function Clock.Step(Seconds: number, FrameLength: number?)
-	assert(Manual, "Clock.step needs a manual clock; call Clock.manual(true) first")
-	assert(not Stepping, "Clock.step cannot be called re-entrantly")
+	assert(Manual, "Clock.Step needs a manual clock; call Clock.Manual(true) first")
+	assert(not Stepping, "Clock.Step cannot be called re-entrantly")
 	const Length = if FrameLength == nil then 1 / 60 else FrameLength
 	assert(
 		type(Seconds) == "number" and Seconds >= 0 and Seconds < math.huge,
-		"Clock.step: seconds must be a finite non-negative number"
+		"Clock.Step: seconds must be a finite non-negative number"
 	)
 	assert(
 		type(Length) == "number" and Length > 0 and Length < math.huge,
-		"Clock.step: the frame length must be a finite positive number"
+		"Clock.Step: the frame length must be a finite positive number"
 	)
 	const Start, Frames = VirtualNow, math.max(math.ceil(Seconds / Length - EPSILON), 1)
 	Stepping = true

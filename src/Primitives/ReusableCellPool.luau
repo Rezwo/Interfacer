@@ -3,10 +3,7 @@ const Graph = require("../Graph")
 const Synchronous = require("./VirtualSynchronous")
 
 export type Key = string | number
-export type ReadValue<ValueType> = setmetatable<{
-	read Get: (Self: any) -> ValueType,
-	read Peek: (Self: any) -> ValueType,
-}, { __call: (Self: any) -> ValueType }>
+export type ReadValue<ValueType> = Graph.Node<ValueType>
 export type Assignment<ItemType> = {
 	read Key: Key,
 	read Generation: number,

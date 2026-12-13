@@ -12,14 +12,14 @@ const _noCompat = InterfacerInspect.Compat -- expect-error: Compat was removed; 
 const _noTesting = InterfacerInspect.Testing -- expect-error: Testing is internal to test suites
 const _noPropertySections = InterfacerInspect.PropertySections -- expect-error: merged into ExplorerTypes
 const _noDefine = InterfacerInspect.ValueTypes.define -- expect-error: define was removed
-const _noTopLookAt = InterfacerInspect.ValueTypes.lookAt -- expect-error: moved to ValueTypes.CFrame.lookAt
+const _noTopLookAt = InterfacerInspect.ValueTypes.LookAt -- expect-error: moved to ValueTypes.CFrame.LookAt
 const _badTypeFor = InterfacerInspect.ValueTypes.TypeFor(123) -- expect-error: name must be a string
 const _badEditable = InterfacerInspect.ValueTypes.Editable({ Kind = 123 }) -- expect-error: kind must be a string
 const _badAsset: InterfacerInspect.AssetKind = "video" -- expect-error: AssetKind excludes "video"
 const _badArrange = InterfacerInspect.ExplorerTypes.Arrange({}, { ShowHidden = "yes" }) -- expect-error: showHidden is a boolean
 const _badArrangeRet: string = InterfacerInspect.ExplorerTypes.Arrange({}) -- expect-error: arrange returns { ExplorerNode }
 const _badValidate = InterfacerInspect.ExplorerTypes.ValidateAttributeName(5) -- expect-error: attribute name is a string
-const _badGroup: InterfacerInspect.PropertySectionGroup = { Category = "Data", properties = {} } -- expect-error: group uses items, not properties
+const _badGroup: InterfacerInspect.PropertySectionGroup = { Category = "Data", Properties = {} } -- expect-error: group uses items, not properties
 const _badTree = InterfacerInspect.InstanceTree.Adapter({}) -- expect-error: root is required
 const _badProps = InterfacerInspect.InstanceProperties.Adapter({}) -- expect-error: instance lookup is required
 const _badBounds: InterfacerInspect.Bounds = { Min = "nope" } -- expect-error: Bounds.min must be a number

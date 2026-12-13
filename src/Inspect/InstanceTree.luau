@@ -7,8 +7,8 @@ instances via `DescendantRemoving`, and optionally builds or accepts an `Instanc
 
 ```luau
 local tree = InstanceTree.Adapter({
-	root = workspace,
-	properties = true,
+	Root = workspace,
+	Properties = true,
 })
 ```
 ]]
@@ -53,7 +53,7 @@ export type Options = {
 	CopyRefused: string?,
 	CanEdit: Interfacer.Reactive<boolean>?,
 	OnSelect: ((instances: { Instance }) -> ())?,
-	properties: (
+	Properties: (
 		boolean
 		| InstanceProperties.TreeOptions
 		| ((instance: (id: string) -> Instance?) -> ExplorerTypes.PropertyAdapter)
@@ -599,14 +599,14 @@ function InstanceTree.Adapter(OptionsLocal: Options): Adapter
 		end
 
 		local Properties: ExplorerTypes.PropertyAdapter? = nil
-		if OptionsLocal.properties == true then
+		if OptionsLocal.Properties == true then
 			Properties = InstanceProperties.Adapter({ Instance = Lookup })
-		elseif type(OptionsLocal.properties) == "function" then
+		elseif type(OptionsLocal.Properties) == "function" then
 			Properties = (
-				OptionsLocal.properties :: (instance: (id: string) -> Instance?) -> ExplorerTypes.PropertyAdapter
+				OptionsLocal.Properties :: (instance: (id: string) -> Instance?) -> ExplorerTypes.PropertyAdapter
 			)(Lookup)
-		elseif type(OptionsLocal.properties) == "table" then
-			const PropOptions = table.clone(OptionsLocal.properties :: any)
+		elseif type(OptionsLocal.Properties) == "table" then
+			const PropOptions = table.clone(OptionsLocal.Properties :: any)
 			if PropOptions.Instance == nil then
 				PropOptions.Instance = Lookup
 			end
@@ -1070,7 +1070,7 @@ function InstanceTree.Adapter(OptionsLocal: Options): Adapter
 				end
 				else nil,
 			CanEdit = OptionsLocal.CanEdit,
-			properties = Properties,
+			Properties = Properties,
 			Instance = Lookup,
 			Id = function(InstanceLocal: Instance): string?
 				return Ids[InstanceLocal]

@@ -846,8 +846,8 @@ const function MakeChanged(IsAttr: boolean, IsTag: boolean, Label: string, Level
 end
 
 const ChangedProp = MakeChanged(false, false, "Interfacer.Changed", 3)
-const ChangedAttr = MakeChanged(true, false, "Interfacer.Changed.attr", 2)
-const ChangedTag = MakeChanged(false, true, "Interfacer.Changed.tag", 2)
+const ChangedAttr = MakeChanged(true, false, "Interfacer.Changed.Attribute", 2)
+const ChangedTag = MakeChanged(false, true, "Interfacer.Changed.Tag", 2)
 const ChangedLocal: Changed = table.freeze(setmetatable(
 	{
 		--[[
@@ -1237,15 +1237,15 @@ const function ApplyChildren(TargetInstance: Instance, Plan: EditPlan?, State: E
 			const DLocal = PropsLocal[KeyLocal]
 			if DLocal[2] == DIR_CHANGED then
 				const Lbl = if DLocal[4]
-					then `Interfacer.Changed.attr("{DLocal[3]}")`
-					elseif DLocal[5] then `Interfacer.Changed.tag("{DLocal[3]}")`
+					then `Interfacer.Changed.Attribute("{DLocal[3]}")`
+					elseif DLocal[5] then `Interfacer.Changed.Tag("{DLocal[3]}")`
 					else `Interfacer.Changed("{DLocal[3]}")`
 				ConnectChanged(TargetInstance, DLocal[3], DLocal[4], DLocal[5], DLocal[6], Lbl, Clean)
 			else
 				const IsAttr, IsTag = DLocal[3], DLocal[4]
 				const Prefix = if IsAttr
-					then "Interfacer.Changed.attr"
-					elseif IsTag then "Interfacer.Changed.tag"
+					then "Interfacer.Changed.Attribute"
+					elseif IsTag then "Interfacer.Changed.Tag"
 					else "Interfacer.Changed"
 				for Key, Value in DLocal[5] do
 					ConnectChanged(TargetInstance, Key, IsAttr, IsTag, Value, `{Prefix}.{Key}`, Clean)
@@ -1564,10 +1564,10 @@ return table.freeze({
 
 	```luau
 	const OWN = {
-		label = Interfacer.Prop() :: Interfacer.Reactive<string>,
-		onClick = Interfacer.Prop() :: ((...any) -> ())?,
+		Label = Interfacer.Prop() :: Interfacer.Reactive<string>,
+		OnClick = Interfacer.Prop() :: ((...any) -> ())?,
 	}
-	const own, rest = Interfacer.Split(props, OWN)
+	const own, Rest = Interfacer.Split(props, OWN)
 	```
 	]]
 	Split = SplitLocal :: Split,

@@ -6,8 +6,8 @@ and optional live drag/release callbacks.
 
 ```luau
 local swipe = Swipe.New(panel, {
-	axis = "x",
-	onSwipe = function(direction) turnPage(direction) end,
+	Axis = "x",
+	OnSwipe = function(direction) turnPage(direction) end,
 })
 ```
 ]]

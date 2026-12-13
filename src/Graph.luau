@@ -3857,7 +3857,7 @@ const Graph = {
 	methods (`Destroy`, `onObserved`, and so on).
 
 	```luau
-	const count, setCount = Interfacer.CreateSignal(0)
+	const count, SetCount = Interfacer.CreateSignal(0)
 	Interfacer.Effect(function()
 		print(count())
 	end)
@@ -3870,7 +3870,7 @@ const Graph = {
 	active scope or reaction like `Interfacer.Computed`, with the same SameValueZero default equality and cycle rules.
 
 	```luau
-	const count, setCount = Interfacer.CreateSignal(1)
+	const count, SetCount = Interfacer.CreateSignal(1)
 	const doubled = Interfacer.CreateMemo(function()
 		return count() * 2
 	end)
@@ -3882,7 +3882,7 @@ const Graph = {
 	`Interfacer.Effect`.
 
 	```luau
-	const count, setCount = Interfacer.CreateSignal(0)
+	const count, SetCount = Interfacer.CreateSignal(0)
 	Interfacer.CreateEffect(function()
 		print("count is", count())
 	end)
@@ -3899,7 +3899,7 @@ const Graph = {
 	Calling `scope:Destroy()` tears down every computed, effect, instance, and `cleanup` created inside `fn`.
 
 	```luau
-	const scope, frame = Interfacer.Scope(function()
+	const scope, Frame = Interfacer.Scope(function()
 		return Interfacer.New "Frame" { Parent = gui }
 	end)
 	scope:Destroy() -- destroys the frame and everything bound to it

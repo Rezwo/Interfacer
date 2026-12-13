@@ -86,7 +86,7 @@ Builds an orthonormal `CFrame` at `at` looking along `direction`. Checks `prefer
 or `+Z` when `direction` is collinear (`|dot| > 0.9999`), and returns `nil` for `NaN`, infinities, or near-zero vectors (`< 1e-6`).
 ]]
 @native
-function CFrameHelpers.lookAt(At: Vector3, Direction: Vector3, PreferredUp: Vector3?): CFrame?
+function CFrameHelpers.LookAt(At: Vector3, Direction: Vector3, PreferredUp: Vector3?): CFrame?
 	const AtVec = VecOf(At)
 	if not IsFiniteVec(AtVec) then
 		return nil
@@ -144,7 +144,7 @@ Returns `nil` when `look` is non-finite or near-zero.
 @native
 function CFrameHelpers.WithLook(Current: CFrame, Look: Vector3): CFrame?
 	const Origin = if IsFiniteVec(VecOf(Current.Position)) then Current.Position else Vector3.zero
-	return CFrameHelpers.lookAt(Origin, Look, Current.UpVector)
+	return CFrameHelpers.LookAt(Origin, Look, Current.UpVector)
 end
 
 @native

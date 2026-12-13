@@ -160,7 +160,7 @@ const Oklab = table.freeze({
 	--[[
 	Converts sRGB `rgb` to an Oklab `(L, a, b)` vector.
 	]]
-	fromRGB = function(Rgb: Color3): Vector3
+	FromRGB = function(Rgb: Color3): Vector3
 		return Vec3(RgbToOklab(Rgb))
 	end,
 	--[[

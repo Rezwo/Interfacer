@@ -1,0 +1,186 @@
+{
+  "luau_sha256": "19859e440a980fb4904ad2b4e078bfc11562d20261fbe3315c4ec8943ad097ab",
+  "trials": 12,
+  "milliseconds_per_50000": {
+    "500.Construction": {
+      "public": {
+        "median": 84.825,
+        "mad": 1.072
+      },
+      "flux": {
+        "median": 108.822,
+        "mad": 2.225
+      },
+      "candidate": {
+        "median": 107.313,
+        "mad": 1.154
+      },
+      "repeat": {
+        "median": 109.126,
+        "mad": 2.042
+      }
+    },
+    "500.Changed": {
+      "public": {
+        "median": 20.208,
+        "mad": 0.268
+      },
+      "flux": {
+        "median": 21.583,
+        "mad": 0.378
+      },
+      "candidate": {
+        "median": 21.437,
+        "mad": 0.243
+      },
+      "repeat": {
+        "median": 21.608,
+        "mad": 0.401
+      }
+    },
+    "500.Equal": {
+      "public": {
+        "median": 12.288,
+        "mad": 0.247
+      },
+      "flux": {
+        "median": 13.498,
+        "mad": 0.262
+      },
+      "candidate": {
+        "median": 13.427,
+        "mad": 0.121
+      },
+      "repeat": {
+        "median": 13.379,
+        "mad": 0.122
+      }
+    },
+    "500.Disposal": {
+      "public": {
+        "median": 19.036,
+        "mad": 0.319
+      },
+      "flux": {
+        "median": 17.61,
+        "mad": 0.288
+      },
+      "candidate": {
+        "median": 17.326,
+        "mad": 0.192
+      },
+      "repeat": {
+        "median": 17.607,
+        "mad": 0.387
+      }
+    },
+    "500.Complete": {
+      "public": {
+        "median": 136.385,
+        "mad": 1.556
+      },
+      "flux": {
+        "median": 162.063,
+        "mad": 3.415
+      },
+      "candidate": {
+        "median": 159.886,
+        "mad": 1.535
+      },
+      "repeat": {
+        "median": 161.639,
+        "mad": 2.729
+      }
+    },
+    "5000.Construction": {
+      "public": {
+        "median": 86.361,
+        "mad": 1.297
+      },
+      "flux": {
+        "median": 110.188,
+        "mad": 1.891
+      },
+      "candidate": {
+        "median": 111.075,
+        "mad": 1.806
+      },
+      "repeat": {
+        "median": 112.077,
+        "mad": 1.519
+      }
+    },
+    "5000.Changed": {
+      "public": {
+        "median": 21.905,
+        "mad": 0.234
+      },
+      "flux": {
+        "median": 23.325,
+        "mad": 0.271
+      },
+      "candidate": {
+        "median": 23.467,
+        "mad": 0.229
+      },
+      "repeat": {
+        "median": 23.241,
+        "mad": 0.162
+      }
+    },
+    "5000.Equal": {
+      "public": {
+        "median": 12.85,
+        "mad": 0.138
+      },
+      "flux": {
+        "median": 14.019,
+        "mad": 0.23
+      },
+      "candidate": {
+        "median": 14.207,
+        "mad": 0.168
+      },
+      "repeat": {
+        "median": 14.132,
+        "mad": 0.233
+      }
+    },
+    "5000.Disposal": {
+      "public": {
+        "median": 19.321,
+        "mad": 0.186
+      },
+      "flux": {
+        "median": 17.816,
+        "mad": 0.167
+      },
+      "candidate": {
+        "median": 17.929,
+        "mad": 0.177
+      },
+      "repeat": {
+        "median": 17.927,
+        "mad": 0.197
+      }
+    },
+    "5000.Complete": {
+      "public": {
+        "median": 140.334,
+        "mad": 1.815
+      },
+      "flux": {
+        "median": 165.627,
+        "mad": 2.112
+      },
+      "candidate": {
+        "median": 166.175,
+        "mad": 2.398
+      },
+      "repeat": {
+        "median": 168.285,
+        "mad": 2.217
+      }
+    }
+  }
+}

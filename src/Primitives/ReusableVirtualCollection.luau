@@ -10,10 +10,7 @@ const PresentationSurface = require("./PresentationSurface")
 const Snapshots = require("./PresentationSnapshots")
 
 export type Key = Geometry.Key
-export type ReadValue<ValueType> = setmetatable<{
-	read Get: (Self: any) -> ValueType,
-	read Peek: (Self: any) -> ValueType,
-}, { __call: (Self: any) -> ValueType }>
+export type ReadValue<ValueType> = Graph.Node<ValueType>
 export type Layout = {
 	Kind: "List" | "Grid",
 	ItemHeight: number | (Row: number) -> number,
@@ -119,6 +116,7 @@ type CollectionData = {
 	FailureState: Graph.State<Failure?>?,
 	Failure: any,
 	Closed: boolean,
+	Suspended: boolean,
 	Running: boolean,
 	Dirty: boolean,
 	Reanchor: boolean,
@@ -544,6 +542,7 @@ Reconcile = function(Self: CollectionData)
 	local Passed, Failure = pcall(function()
 		Self.Statistics.Reconciliations += 1
 		local Active = IsActive(Self)
+		Self.Suspended = not Active
 		Presentation:SetVisible(Active)
 		if not Active then
 			Self.CommittedCanvasPosition = Viewport.CanvasPosition.Y
@@ -795,6 +794,7 @@ const function DrainFrame(_DeltaTime: number)
 	for Viewport, Self in Collections do
 		if
 			not Self.Closed
+			and not Self.Suspended
 			and (Self.PendingScrollKey ~= nil or Self.CommittedCanvasPosition ~= Viewport.CanvasPosition.Y)
 		then
 			local Failure = if Self.FailureState then Self.FailureState:Peek() else nil
@@ -1121,6 +1121,7 @@ const function New<ItemType>(Viewport: ScrollingFrame, Configuration: Options<It
 		FailureState = nil,
 		Failure = nil,
 		Closed = false,
+		Suspended = false,
 		Running = false,
 		Dirty = false,
 		Reanchor = false,
@@ -1192,6 +1193,9 @@ const function New<ItemType>(Viewport: ScrollingFrame, Configuration: Options<It
 				MarkDirty(Self)
 			end
 			Connect(Self.Connections, Viewport:GetPropertyChangedSignal("CanvasPosition"), function()
+				if Self.Suspended then
+					return
+				end
 				Self.Dirty = true
 				Schedule(Self)
 			end)

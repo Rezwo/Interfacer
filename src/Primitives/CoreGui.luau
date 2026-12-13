@@ -5,8 +5,8 @@ state on the first request and restores it when the last holder releases. Off a 
 calling core scripts.
 
 ```luau
-local release = CoreGui.Hide({ all = true, topbar = true, chat = true })
-local hold = CoreGui.Hide({ touchControls = true }) -- modal dialog: hides thumbstick and jump, then restores
+local release = CoreGui.Hide({ All = true, Topbar = true, Chat = true })
+local hold = CoreGui.Hide({ TouchControls = true }) -- modal dialog: hides thumbstick and jump, then restores
 ```
 ]]
 

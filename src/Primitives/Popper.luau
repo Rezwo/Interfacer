@@ -6,7 +6,7 @@ and edge shift, and an arrow pointing at the anchor. `Popper.Compute` performs p
 subscribes to live instance geometry and returns reactive placement nodes.
 
 ```luau
-local placement = Popper.Compute({ anchor = anchorRect, size = floatSize, viewport = screen, side = "bottom" })
+local placement = Popper.Compute({ Anchor = anchorRect, Size = floatSize, Viewport = screen, Side = "bottom" })
 ```
 ]]
 

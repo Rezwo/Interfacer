@@ -955,11 +955,11 @@ return table.freeze({
 
 	```luau
 	Interfacer.Switch(state) {
-		loading = function()
+		Loading = function()
     return Spinner {}
 end,
 		[Interfacer.Otherwise] = function(value)
-    return Label { text = value }
+    return Label { Text = value }
 end,
 	}
 	```

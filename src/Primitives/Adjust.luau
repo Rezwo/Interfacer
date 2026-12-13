@@ -4,7 +4,7 @@
 Pointer drag and keyboard/gamepad step input for value controls such as sliders, color boards, and dials.
 
 ```luau
-Adjust.Drag({ targets = { track, thumb }, area = track, onMove = function(position) set(valueAt(position)) end })
+Adjust.Drag({ Targets = { track, thumb }, Area = track, OnMove = function(position) set(valueAt(position)) end })
 ```
 ]]
 

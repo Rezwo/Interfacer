@@ -6,11 +6,11 @@ for arrays, snapshots, and teardown. Dormant or lazy computed reads of absent ke
 change.
 
 ```luau
-const state = Interfacer.CreateStore({ player = { hp = 100 } })
+const state = Interfacer.CreateStore({ Player = { Hp = 100 } })
 Interfacer.Effect(function()
-	print(state.player.hp)
+	print(state.Player.Hp)
 end)
-state.player.hp = 90
+state.Player.Hp = 90
 ```
 ]]
 
@@ -729,8 +729,8 @@ return table.freeze({
 	dormant or lazy computed reads of absent keys do not re-run on writes to unrelated keys.
 
 	```luau
-	const state = Interfacer.CreateStore({ player = { hp = 100 } })
-	state.player.hp = 90
+	const state = Interfacer.CreateStore({ Player = { Hp = 100 } })
+	state.Player.Hp = 90
 	```
 	]]
 	New = function<T>(InitialState: T & {}): T

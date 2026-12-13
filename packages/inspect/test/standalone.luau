@@ -262,7 +262,7 @@ const propsAdapter = InstanceProperties.Adapter({
 		return byId[id]
 	end,
 })
-assert(#propsAdapter.properties("leaf") == 0)
+assert(#propsAdapter.Properties("leaf") == 0)
 assert(propsAdapter.Get("leaf", "Name") == "LeafPart")
 const hasDefault, defaultVal = (propsAdapter.Default :: any)("leaf", "Transparency")
 assert(hasDefault == false and defaultVal == nil, "InstanceProperties.default must not crash when Instance == nil")
@@ -276,7 +276,7 @@ propsAdapter:Destroy() -- idempotent
 -- InstanceTree non-Roblox path, synchronous `search` inside `Interfacer.Computed`, `searchAsync` tracking guard, and `:Destroy()`.
 const tree = InstanceTree.Adapter({
 	Root = mockRoot,
-	properties = true,
+	Properties = true,
 })
 const rootRows = tree.Roots:Peek()
 assert(#rootRows == 1 and rootRows[1].Name == "FolderA" and rootRows[1].Branch == true)
@@ -285,7 +285,7 @@ const childRows = (tree.Children :: any)(folderId)
 assert(#childRows == 1 and childRows[1].Name == "LeafPart")
 assert((tree.Path :: any)(childRows[1].Id) == "FolderA")
 
-const treePropDefaultOk, treePropDefaultVal = ((tree.properties :: any).Default)("i2", "Transparency")
+const treePropDefaultOk, treePropDefaultVal = ((tree.Properties :: any).Default)("i2", "Transparency")
 assert(treePropDefaultOk == false and treePropDefaultVal == nil)
 
 local computedHits: { InterfacerInspect.ExplorerNode } = {}

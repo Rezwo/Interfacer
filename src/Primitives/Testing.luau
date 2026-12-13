@@ -4,7 +4,7 @@ Internal test-seam registry so specs can reset module-level caches and inject sy
 construct through public APIs. Not intended for production consumers.
 
 ```luau
-Testing.Register("Ticker", { reset = reset, count = count })     -- in the module
+Testing.Register("Ticker", { Reset = reset, Count = count })     -- in the module
 Testing.Reset()                                                  -- in a spec: forget every cache
 Testing.Seam("Drag").gesture(drag, from, to, true)               -- anything else
 ```

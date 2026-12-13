@@ -5,7 +5,7 @@ are open, tracks open floats so modals or newer floats can dismiss older ones, a
 
 ```luau
 Overlay.Hold(exiting, function()
-	local layer = DismissableLayer.New(surface, { onDismiss = close })
+	local layer = DismissableLayer.New(surface, { OnDismiss = close })
 	return function()
 		layer:Destroy()
 	end

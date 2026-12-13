@@ -6,9 +6,9 @@ Unified focus management: gamepad selection scopes with save/restore (`Focus.Sco
 selection image (`Focus.BlankSelectionImage`) for custom focus rings.
 
 ```luau
-local scope = Focus.Scope(dialog, { initial = confirmButton, restore = triggerButton })
-local gate = Focus.Within(tree, { except = { propertiesPane } })
-local roving = Focus.Roving(list, { items = rows, enabled = open, onActivate = pick })
+local scope = Focus.Scope(dialog, { Initial = confirmButton, Restore = triggerButton })
+local gate = Focus.Within(tree, { Except = { propertiesPane } })
+local roving = Focus.Roving(list, { Items = rows, Enabled = open, OnActivate = pick })
 ```
 ]]
 

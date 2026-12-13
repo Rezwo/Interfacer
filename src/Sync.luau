@@ -899,7 +899,7 @@ const function GetDefault(): Sync
 	end
 	const Rs, PlayersLocal = Compat.GetService("RunService"), Compat.GetService("Players")
 	if not Compat.IsRoblox or not Rs or not PlayersLocal then
-		error("Interfacer.Sync needs Roblox; headless tests use Sync._internal.create", 3)
+		error("Interfacer.Sync needs Roblox; headless tests use Sync._internal.Create", 3)
 	end
 	const OkE, IsEditLocal = pcall(Rs.IsEdit, Rs)
 	if (OkE and IsEditLocal == true) or (Rs:IsStudio() and not Rs:IsRunning()) then

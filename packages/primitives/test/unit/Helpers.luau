@@ -28,6 +28,7 @@ else
 	const env = sert.env.new()
 	env:bindCompat(fluxCompat)
 	fluxCompat.TypeOf = fluxCompat.typeof
+	fluxCompat.Services = fluxCompat.services
 	Interfacer = require("@interfacer") :: any
 	Interfacer.Clock.Manual(true)
 	Compat = Interfacer.Compat

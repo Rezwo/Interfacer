@@ -6,7 +6,7 @@ Live instance `ExplorerTypes.PropertyAdapter`: discovers class properties via `R
 
 ```luau
 local properties = InstanceProperties.Adapter({
-	instance = function(id)
+	Instance = function(id)
     return instances[id]
 end,
 })
@@ -1023,7 +1023,7 @@ function InstanceProperties.Adapter(OptionsLocal: Options): Adapter
 		end
 
 		Built = table.freeze({
-			properties = Properties,
+			Properties = Properties,
 			Get = Get,
 			Watch = Watch,
 			Set = SetProp,

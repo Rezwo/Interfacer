@@ -294,7 +294,7 @@ ctest("instance tree · search without exact shadowing, host requests, and safe 
 	end)
 end)
 
-ctest("instance tree · scopes branch listeners strictly and supports properties = true + watch(ROOT)", function()
+ctest("instance tree · scopes branch listeners strictly and supports Properties = true + watch(ROOT)", function()
 	const staged = stage()
 	const nested = Instance.new("Folder")
 	nested.Name = "Vault"
@@ -307,12 +307,12 @@ ctest("instance tree · scopes branch listeners strictly and supports properties
 	const tree = InstanceTree.Adapter({
 		Root = staged.Root,
 		Interval = 0.05,
-		properties = true,
+		Properties = true,
 	})
 	guarded(staged, tree, function()
 		expect.eq((tree :: any).clearSearch, nil, "clearSearch removed from adapter")
-		expect(tree.properties ~= nil, "properties = true builds default InstanceProperties adapter")
-		expect.eq(tree.properties.Get(tree.Id(staged.alpha), "Name"), "Alpha")
+		expect(tree.Properties ~= nil, "properties = true builds default InstanceProperties adapter")
+		expect.eq(tree.Properties.Get(tree.Id(staged.alpha), "Name"), "Alpha")
 
 		const baseline = seam.ListenerCount(tree)
 		-- 4 root children x 3 connections (Name + ChildAdded + ChildRemoved).
@@ -360,7 +360,7 @@ ctest("instance tree · scopes branch listeners strictly and supports properties
 			rootFired2 += 1
 		end)
 		const crateId = hits[1].Id
-		tree.properties.Watch(crateId, function()
+		tree.Properties.Watch(crateId, function()
 			propFired += 1
 		end)
 
@@ -373,7 +373,7 @@ ctest("instance tree · scopes branch listeners strictly and supports properties
 		relic.Name = "RenamedAfterDestroy"
 		settle(0.15)
 		expect.eq(rootFired2, 0, "destroyed tree adapter stops firing ROOT watches")
-		expect.eq(propFired, 0, "tree:Destroy tears down nested properties = true watches")
+		expect.eq(propFired, 0, "tree:Destroy tears down nested Properties = true watches")
 	end)
 end)
 
@@ -394,7 +394,7 @@ ctest("instance tree · InstanceTree.ROOT targets root in move and paste", funct
 			pastedTarget = target
 			return true, nil
 		end,
-		properties = function(lookUp: (id: string) -> Instance?)
+		Properties = function(lookUp: (id: string) -> Instance?)
 			return InstanceProperties.Adapter({ Instance = lookUp })
 		end,
 	})
@@ -444,7 +444,7 @@ test(
 		const tree = InstanceTree.Adapter({
 			Root = root,
 			Interval = 0.05,
-			properties = true,
+			Properties = true,
 		})
 		expect.eq(type(tree.Destroy), "function", "tree.Destroy is non-optional")
 		expect.eq((tree :: any).destroy, nil, "legacy .destroy removed")
@@ -580,7 +580,7 @@ test(
 
 		-- root.Destroying:Once(destroy) cleans tree listeners and nested properties watches automatically.
 		local propFired = 0
-		tree.properties.Watch(alphaId :: string, function()
+		tree.Properties.Watch(alphaId :: string, function()
 			propFired += 1
 		end)
 		expect(seam.ListenerCount(tree) > 0)
@@ -611,7 +611,7 @@ ctest("instance tree · Studio root.Destroying, deep changedAbove isolation, sel
 	const tree = InstanceTree.Adapter({
 		Root = staged.Root,
 		Interval = 0.05,
-		properties = true,
+		Properties = true,
 	})
 	guarded(staged, tree, function()
 		expect.eq(type(tree.Destroy), "function")
@@ -658,7 +658,7 @@ ctest("instance tree · Studio root.Destroying, deep changedAbove isolation, sel
 
 		-- Destroying root auto-cleans tree listeners.
 		local propFired = 0
-		tree.properties.Watch(alphaId, function()
+		tree.Properties.Watch(alphaId, function()
 			propFired += 1
 		end)
 		staged.Root:Destroy()
@@ -1038,9 +1038,9 @@ test("instance tree · reparenting preserves listeners and stop survives locked 
 	const scopedTree = InstanceTree.Adapter({
 		Root = root,
 		Search = false,
-		properties = function()
+		Properties = function()
 			customPropAdapter = {
-				properties = function()
+				Properties = function()
 					return {}
 				end,
 				Get = function()
@@ -1059,7 +1059,7 @@ test("instance tree · reparenting preserves listeners and stop survives locked 
 		Interfacer.Cleanup(scopedTree)
 	end)
 	scope:Destroy()
-	expect.eq(customDestroyedSelf, customPropAdapter, "tree:Destroy() invokes custom properties:Destroy() with self")
+	expect.eq(customDestroyedSelf, customPropAdapter, "tree:Destroy() invokes custom Properties:Destroy() with self")
 	scopedTree:Destroy() -- idempotent
 
 	const disposedTree = InstanceTree.Adapter({ Root = root })

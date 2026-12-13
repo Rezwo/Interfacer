@@ -50,7 +50,7 @@ type Compat = Datatypes & {
 	Clock: () -> number,
 	GetService: (string) -> any,
 	RequireRoblox: (string) -> (),
-	services: { [string]: any },
+	Services: { [string]: any },
 	Instance: any,
 	Public: Datatypes,
 }
@@ -170,7 +170,7 @@ const Compat: any = {
 	--- @ignore
 	Content = if (Content :: any) ~= nil then Content else BuildHeadlessContent(),
 	--- @ignore
-	services = if IS_ROBLOX
+	Services = if IS_ROBLOX
 		then setmetatable({}, {
 			__index = function(self: { [string]: any }, NameLocal: string): any
 				const Succeeded, Service = pcall(game.GetService, game, NameLocal)
@@ -234,7 +234,7 @@ Compat.Public = table.freeze(setmetatable(
 
 --- @ignore
 function Compat.GetService(NameLocal: string): any
-	return Compat.services[NameLocal]
+	return Compat.Services[NameLocal]
 end
 --- @ignore
 function Compat.RequireRoblox(NameLocal: string)

@@ -1,80 +1,64 @@
 # Interfacer
 
-A scope-based, typed reactive UI framework for Roblox, derived from [Flux](https://github.com/kohltastrophe/flux).
-
-One import, modular Luau sources and a PascalCase API. This is the practical package, not the development archive.
+Interfacer is a reactive UI library for Roblox. This breaking update follows [Flux at 303c0604](https://github.com/kohltastrophe/flux/tree/303c060413c78618a9874ea72dedca9d8768d5f7) with PascalCase APIs. It includes the reactive graph, UI construction, motion, layout, replicated signals, client primitives and inspection tools.
 
 ## Install
 
-Download **Interfacer.rbxm** from [Releases](https://github.com/Rezwo/Interfacer/releases), then drag the model into `ReplicatedStorage`. Require the resulting `Interfacer` ModuleScript from a LocalScript.
+Drag [Interfacer.rbxm](dist/Interfacer.rbxm) into ReplicatedStorage or map the entire `src` directory there as `Interfacer` with Rojo. Keep a single copy shared by your server and client code. The optional libraries load on demand and share Core within each Luau environment.
 
-For Rojo projects, map this repository's `src` directory to a ModuleScript named `Interfacer`. Build the standalone model with:
+```luau
+--!strict
+const Interfacer = require(game:GetService("ReplicatedStorage").Interfacer)
+const Player = game:GetService("Players").LocalPlayer
 
-```sh
-rojo build default.project.json -o dist/Interfacer.rbxm
-```
-
-## A small counter
-
-```lua
-local Players = game:GetService("Players")
-local Interfacer = require(game:GetService("ReplicatedStorage"):WaitForChild("Interfacer"))
-
-local Owner = Interfacer.Scope(function()
-    local Count = Interfacer.State(0)
+const Screen = Interfacer.Scope(function()
+    const Count = Interfacer.Signal(0)
     Interfacer.Cleanup(Count)
-
-    local Screen = Interfacer.New("ScreenGui")({
-        Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
+    Interfacer.New("ScreenGui")({
+        Parent = Player:WaitForChild("PlayerGui"),
         ResetOnSpawn = false,
+        Interfacer.New("TextButton")({
+            Size = UDim2.fromOffset(180, 44),
+            Text = function()
+                return `Clicks {Count()}`
+            end,
+            Activated = function()
+                Count:Set(Count:Get() + 1)
+            end,
+            Interfacer.Attribute("Counter", true),
+        }),
     })
+end)
 
-    local Button = Interfacer.New("TextButton")({
-        Parent = Screen,
-        Size = UDim2.fromOffset(220, 56),
-        Text = Interfacer.Computed(function()
-            return "Count: " .. tostring(Count())
-        end),
-    })
-
-    Interfacer.Cleanup(Button.Activated:Connect(function()
-        Count:Set(Count:Peek() + 1)
-    end))
+script.Destroying:Connect(function()
+    Screen:Destroy()
 end)
 ```
 
-Call `Interfacer.Dispose(Owner)` when that component unmounts. Constructors return real Instances. Normal frame settlement is automatic; call `Interfacer.Flush()` when an immediate update is required.
+Construction, bindings and effects belong to a scope. Register standalone signals and external resources with `Cleanup`. Use `Flush()` when a test needs to observe queued work immediately.
 
-## Included
+## Optional libraries
 
-- Callable `State` and `Computed` values, `Effect`, scopes, ownership, cleanup and context.
-- Scoped `Mount(Render, Target?)`, `New` / `Edit` construction, reactive property bindings, native events, attributes, tags and styles.
-- Mapping and conditional helpers: `ForKey`, `ForValue`, `ForIndex`, `Show`, `ShowKeyed` and `Switch`.
-- Springs, tweens, clock, layout, responsive preferences, stores and asynchronous utilities.
-- Portals, modal stacks, dialogs, focus handling and exit transitions.
-- `VirtualCollection`: stable-ID row scopes for uniform-height vertical lists and responsive grids.
-- `ReusableVirtualCollection`: explicit cell creation, Reset/Attach assignment guards and bounded warmed capacity, with editor retention.
-
-Sources are organized by feature in `src/`. State handles expose `Get`, `Peek`, `Set`, `Update` and `Destroy`; callable reads remain supported.
-
-## Contract and status
-
-**Initial public preview.** APIs may change. This retains the Flux-derived execution/error contract, not a transactional evaluation/publication barrier. It does not add a general per-writer protected-call guarantee.
-
-Collection root geometry and parenting belong to the collection. The reusable presenter has a private sibling presentation hierarchy: do not depend on rows being descendants of the native ScrollingFrame. Variable-height items and masonry are not included.
-
-This release makes no competitive performance claim and no universal frame-perfect scrolling guarantee. See [verification](verification/ACCEPTANCE.md) for exactly what was checked and what was not.
-
-The code uses current Luau syntax, including `const`, read-only type fields and type functions. Use a compatible recent Studio/toolchain. Static analysis requires the SolverV2 mode used for the recorded checks; older/default solver diagnostics are not a clean-audit claim.
-
-## Verify
-
-```sh
-python verify_distribution.py --luau PATH_TO_COMPATIBLE_LUAU
+```luau
+const Primitives = Interfacer.LoadPrimitives()
+const Inspect = Interfacer.LoadInspect()
 ```
 
-The portable suite checks source identities, headless behavior and exact operation counts. Roblox-specific tests are separate and are skipped by the CLI, not counted as passes. The native test project is `test/default.project.json`.
+Use Primitives for input, focus, overlays, dialogs and virtual lists. Inspect provides typed value codecs, explorer trees and property adapters. Keep inspection tools in trusted tooling contexts. The core `Sync` namespace replicates named signals. By default only the server writes them. Validators on the server can accept, transform or reject client writes.
 
-## Attribution
+- [Migration guide and worked examples](skills/interfacer/references/migration.md)
+- [Namespace and type index](skills/interfacer/references/api.md)
+- [Verification, timing and pending Studio checks](verification/ACCEPTANCE.md)
+- [Project coding skill and static auditor](skills/interfacer/SKILL.md)
+- [Credits and licenses](NOTICE.md)
 
-Interfacer contains restyled and extended Flux code. Flux is copyright 2025 Kohl and licensed under MIT; its original notice is preserved in [LICENSE.md](LICENSE.md) and [LICENSE.Flux.md](LICENSE.Flux.md), and embedded in the standalone model. See [NOTICE.md](NOTICE.md).
+## Build and verify
+
+Use Python 3.11+ and the tool versions in [rokit.toml](rokit.toml). The first run downloads pinned Sert dependencies. Run from the repository root.
+
+```sh
+rojo build default.project.json -o dist/Interfacer.rbxm
+python verify_distribution.py --luau /path/to/luau --full
+```
+
+The distribution manifest describes the checked-in files. During development, use the individual commands in [acceptance](verification/ACCEPTANCE.md) until the source and build changes have been reviewed.

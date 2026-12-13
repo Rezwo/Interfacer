@@ -1,11 +1,7 @@
 # Attribution
 
-Interfacer is a Flux-derived Roblox UI package, restyled and extended with lifecycle fixes, overlays/dialogs, exits and virtualized collections.
+Interfacer derives from [Flux by Kohl](https://github.com/kohltastrophe/flux/tree/303c060413c78618a9874ea72dedca9d8768d5f7). The runtime, libraries, test suites and benchmark adaptations use revision `303c060413c78618a9874ea72dedca9d8768d5f7`. The public Interfacer base is `7741f3d0cd57d2e08dea986b1930bbd16bf77eac`.
 
-Upstream: https://github.com/kohltastrophe/flux
+The [Flux MIT license](LICENSE.Flux.md) credits Kohl, 2025. It is included verbatim in the standalone model's FluxLicense value. The adapted coding skill and static audit rules carry the [2026 Kohl MIT notice](skills/interfacer/LICENSE).
 
-Pinned upstream foundation: `803fa727e9de95a3494de56b9fea0e97348afd33`.
-
-Flux copyright: **2025 Kohl**. The complete MIT notice is retained in both license files and the standalone model's FluxLicense value.
-
-This repository contains only the package, portable tests and release documentation. It excludes the private development archive, original Git history, machine-local receipts, screenshots, game fixtures and third-party art packs. The SKYBOUND and PRISM examples are not included.
+[Sert](https://github.com/kohltastrophe/sert) is a pinned development dependency. Tests, benchmarks, inspection fixtures and coding tools stay outside the standalone runtime model.

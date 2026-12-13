@@ -266,7 +266,7 @@ test("prop(edit): directives (Interfacer.Attribute/tag/changed/ref/clean) uphold
 				if av ~= lastAttr then
 					inst:SetAttribute("Count", av)
 					lastAttr = av
-					assertEq(seenAttrs[#seenAttrs], av, "Interfacer.Changed.attr received updated value")
+					assertEq(seenAttrs[#seenAttrs], av, "Interfacer.Changed.Attribute received updated value")
 				end
 			end
 

@@ -81,7 +81,7 @@ test("tag · follows an instance tag reactively via Interfacer.Tag(instance, tag
 	doomed.Parent = workspace
 	const doomedTag = Interfacer.Tag(doomed, "Enemy")
 	expect(doomedTag:Get() == false, "seeded before instance destroy")
-	const cs = env.Compat.services.CollectionService
+	const cs = env.Compat.Services.CollectionService
 	const addedBefore = cs:GetInstanceAddedSignal("Enemy"):connections()
 	doomed:Destroy()
 	expect(
@@ -1832,7 +1832,7 @@ test("Interfacer.Collection validates args and wraps CollectionService:CreateCol
 		const fakeInstB = Instance.new("Frame")
 		local destroyedCount = 0
 		local createdHandle: any = nil
-		const services = (env.Compat :: any).services
+		const services = (env.Compat :: any).Services
 		const prevCS = services.CollectionService
 		services.CollectionService = {
 			CreateCollection = function(_self: any, query: string, root: Instance?)
@@ -2171,7 +2171,7 @@ test("bind · Interfacer.Collection single-tag CollectionService and DescendantR
 	end
 
 	-- 1. Rootless single-tag selector uses CollectionService:GetTagged + tag signals when CreateCollection is unavailable
-	const services = (env.Compat :: any).services
+	const services = (env.Compat :: any).Services
 	const prevCS = services.CollectionService
 	const itemA = Instance.new("Frame")
 	const itemB = Instance.new("Frame")
@@ -3311,7 +3311,7 @@ test("bind.listen, tag ancestry, fromSignal, on, and collection · edge cases", 
 	end
 
 	-- 5. Interfacer.Collection edge cases (duplicate add / unknown remove silence, index reindex on 3 items, partial CS, refresh dedup/equality)
-	const services = (env.Compat :: any).services
+	const services = (env.Compat :: any).Services
 	const prevCS = services.CollectionService
 	const iA = Instance.new("Frame")
 	const iB = Instance.new("Frame")
@@ -3525,7 +3525,7 @@ test("collection · fallback DescendantRemoving schedules coalesced deferred ref
 	if env.IS_ROBLOX then
 		return
 	end
-	const services = (env.Compat :: any).services
+	const services = (env.Compat :: any).Services
 	const prevCS = services.CollectionService
 	services.CollectionService = {}
 
@@ -3688,7 +3688,7 @@ test(
 			return
 		end
 
-		const services = (env.Compat :: any).services
+		const services = (env.Compat :: any).Services
 		const prevCS = services.CollectionService
 
 		-- 1. Rootless Interfacer.Collection(query) passes `game` to CollectionService:CreateCollection

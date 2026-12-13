@@ -6,7 +6,7 @@ feedback via `Pressable.Provide`, disabled state gating, and optional long-press
 `hover`, `press`, gamepad `selected`, and `disabled` nodes.
 
 ```luau
-local pressable = Pressable.New(button, { disabled = props.Disabled, onPress = save })
+local pressable = Pressable.New(button, { Disabled = props.Disabled, OnPress = save })
 ```
 ]]
 
@@ -514,29 +514,26 @@ const function PressableLocal(Button: GuiButton, OptionsLocal: Options?, Held: I
 		local AreaHoverNode: Interfacer.Node<boolean>? = nil
 		local AreaPressNode: Interfacer.Node<boolean>? = nil
 		if HasHitArea then
-			const BuiltScope, Nodes = Interfacer.WithOwner(
-				nil,
-				function(): (Interfacer.Scope, {
-					Rev: Interfacer.State<number>,
-					Hover: Interfacer.Node<boolean>,
-					Press: Interfacer.Node<boolean>,
-				})
-					return Interfacer.Scope(function()
-						const Rev = Interfacer.Signal(0)
-						const H = Interfacer.Computed(function(): boolean
-							Rev:Get()
-							const AHover = AreaHoverNode
-							return OwnHover:Get() or (if AHover ~= nil then AHover:Get() else false)
-						end)
-						const P = Interfacer.Computed(function(): boolean
-							Rev:Get()
-							const APress = AreaPressNode
-							return OwnPress:Get() or (if APress ~= nil then APress:Get() else false)
-						end)
-						return { Rev = Rev, Hover = H, Press = P }
+			const BuiltScope, Nodes = Interfacer.WithOwner(nil, function(): (Interfacer.Scope, {
+				Rev: Interfacer.State<number>,
+				Hover: Interfacer.Node<boolean>,
+				Press: Interfacer.Node<boolean>,
+			})
+				return Interfacer.Scope(function()
+					const Rev = Interfacer.Signal(0)
+					const H = Interfacer.Computed(function(): boolean
+						Rev:Get()
+						const AHover = AreaHoverNode
+						return OwnHover:Get() or (if AHover ~= nil then AHover:Get() else false)
 					end)
-				end
-			)
+					const P = Interfacer.Computed(function(): boolean
+						Rev:Get()
+						const APress = AreaPressNode
+						return OwnPress:Get() or (if APress ~= nil then APress:Get() else false)
+					end)
+					return { Rev = Rev, Hover = H, Press = P }
+				end)
+			end)
 			ExtraScope = BuiltScope
 			AreaRev = Nodes.Rev
 			Hover = Nodes.Hover

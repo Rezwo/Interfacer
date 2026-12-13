@@ -452,7 +452,7 @@ if not IS_ROBLOX then
 	end)
 end
 
--- Studio spike: the manual clock drives frame subscribers, springs and flushes deterministically, and `Clock.defer`
+-- Studio spike: the manual clock drives frame subscribers, springs and flushes deterministically, and `Clock.Defer`
 -- work drains inside `step`; the engine's own `task.defer` does not (it waits for a resumption point).
 rtest("clock · a manual clock steps subscribers, motion and flush; engine defers wait for the engine", function()
 	manual(function()
@@ -479,7 +479,7 @@ rtest("clock · a manual clock steps subscribers, motion and flush; engine defer
 		const atReturn = table.clone(observed)
 		eq(beats, 60, "60 heartbeat frames in a 1 s step")
 		near(spring:Get(), 100, 0.1, "the spring converged within the step")
-		eq(atReturn, { "clock defer", "clock chained defer" }, "Clock.defer chains drain inside step")
+		eq(atReturn, { "clock defer", "clock chained defer" }, "Clock.Defer chains drain inside step")
 		task.wait()
 		eq(observed[3], "engine defer", "task.defer from inside step runs at the engine's next resumption point")
 		spring:Destroy()
@@ -678,7 +678,7 @@ const clockModelSpec = {
 			expect(not state.outOfOrderFired, "timers never fire out of (due, seq) order")
 		end,
 		virtualNowMatchesReference = function(state)
-			near(Clock.Now(), state.Now, 1e-9, "Clock.now() matches reference virtual time")
+			near(Clock.Now(), state.Now, 1e-9, "Clock.Now() matches reference virtual time")
 		end,
 		dueTimersFollowReferenceQueue = function(state)
 			for _, f in state.firedTimers do
@@ -704,8 +704,8 @@ sert.model("clock · priority-queue scheduler matches reference virtual time and
 
 test("clock · multi-child heap ordering, step validation, phase defer draining, and double cancel", function()
 	manual(function()
-		expect(not (pcall(Clock.Step, -0.1)), "Clock.step rejects negative seconds")
-		expect(not (pcall(Clock.Step, 0.1, 0)), "Clock.step rejects non-positive frameLength")
+		expect(not (pcall(Clock.Step, -0.1)), "Clock.Step rejects negative seconds")
+		expect(not (pcall(Clock.Step, 0.1, 0)), "Clock.Step rejects non-positive frameLength")
 
 		const fired = {}
 		for _, delaySec in { 0.08, 0.03, 0.07, 0.01, 0.06, 0.02, 0.05, 0.04 } do
@@ -748,7 +748,7 @@ test("clock · multi-child heap ordering, step validation, phase defer draining,
 		eq(
 			trace,
 			{ "pre", "pre-defer", "hb", "hb-defer" },
-			"Clock.defer drains between PreRender and Heartbeat and at frame end"
+			"Clock.Defer drains between PreRender and Heartbeat and at frame end"
 		)
 	end)
 end)
@@ -757,9 +757,9 @@ test("clock · live mode reports real time, defers without scheduler, and restor
 	const wasManual = Clock.IsManual()
 	Clock.Manual(false)
 	const ok, err = pcall(function()
-		eq(Clock.IsManual(), false, "Clock.manual(false) enters live mode")
-		expect(type(Clock.Now()) == "number", "live Clock.now() returns a number")
-		expect(type(Clock.Wall()) == "number", "live Clock.wall() returns a number")
+		eq(Clock.IsManual(), false, "Clock.Manual(false) enters live mode")
+		expect(type(Clock.Now()) == "number", "live Clock.Now() returns a number")
+		expect(type(Clock.Wall()) == "number", "live Clock.Wall() returns a number")
 		local ran = false
 		Clock.Defer(function(v)
 			ran = v == 9
@@ -767,7 +767,7 @@ test("clock · live mode reports real time, defers without scheduler, and restor
 		if IS_ROBLOX then
 			Clock.Wait(0.05)
 		end
-		expect(ran, "live Clock.defer runs callback")
+		expect(ran, "live Clock.Defer runs callback")
 		if not IS_ROBLOX then
 			fails(function()
 				Clock.Delay(0.1, function() end)
@@ -833,7 +833,7 @@ test(
 			-- Cancelling an already dead coroutine is a safe no-op
 			Clock.Cancel(t2)
 
-			-- 3. Clock.step rejects non-finite, zero/negative, and re-entrant steps
+			-- 3. Clock.Step rejects non-finite, zero/negative, and re-entrant steps
 			fails(function()
 				Clock.Step(-0.1)
 			end)
@@ -850,7 +850,7 @@ test(
 				reentryFailed = not okStep
 			end)
 			Clock.Step(0.1)
-			expect(reentryFailed, "re-entrant Clock.step throws inside timer callback")
+			expect(reentryFailed, "re-entrant Clock.Step throws inside timer callback")
 
 			-- 4. timer.seq > last deferral: scheduling 0s timer during step runs on subsequent tick while earlier-seq due timer still runs
 			const order = {}
@@ -878,9 +878,9 @@ test(
 				bigFired = true
 			end)
 			Clock.Step(0.1)
-			expect(bigFired, "scaled epsilon triggers deadline accurately at large Clock.now()")
+			expect(bigFired, "scaled epsilon triggers deadline accurately at large Clock.Now()")
 
-			-- 6. Leaving manual mode inside a step stops remaining Clock.step cleanly
+			-- 6. Leaving manual mode inside a step stops remaining Clock.Step cleanly
 			local steppedTicks = 0
 			const connDrop = Clock.Connect("Heartbeat", function()
 				steppedTicks += 1
@@ -893,7 +893,7 @@ test(
 			connDrop()
 			Clock.Manual(true)
 
-			-- 7. Live Clock.connect (live == true) is preserved across Clock.reset() and steps under manual(true) (Q7), or guards when RunService missing
+			-- 7. Live Clock.Connect (live == true) is preserved across Clock.Reset() and steps under manual(true) (Q7), or guards when RunService missing
 			if IS_ROBLOX then
 				Clock.Manual(false)
 				local liveCalls = 0
@@ -903,7 +903,7 @@ test(
 				Clock.Manual(true)
 				Clock.Reset()
 				Clock.Step(1 / 60)
-				expect(liveCalls == 1, "live Clock.connect survives Clock.reset() and steps under manual clock")
+				expect(liveCalls == 1, "live Clock.Connect survives Clock.Reset() and steps under manual clock")
 				liveConn()
 				Clock.Step(1 / 60)
 				expect(liveCalls == 1, "disconnected live listener stops firing")
@@ -942,7 +942,7 @@ test("clock · same-thread delay-to-delay and defer-to-defer rescheduling cancel
 	end)
 end)
 
-test("clock · self-disconnecting manual listener and Clock.wait(0) wake cleanly", function()
+test("clock · self-disconnecting manual listener and Clock.Wait(0) wake cleanly", function()
 	manual(function()
 		local hits = 0
 		local disc: (() -> ())? = nil
@@ -961,7 +961,7 @@ test("clock · self-disconnecting manual listener and Clock.wait(0) wake cleanly
 			waitedDt = Clock.Wait(0)
 		end))
 		Clock.Step(0)
-		expect(waitedDt ~= nil and (waitedDt :: number) >= 0, "Clock.wait(0) wakes cleanly on step(0)")
+		expect(waitedDt ~= nil and (waitedDt :: number) >= 0, "Clock.Wait(0) wakes cleanly on step(0)")
 	end)
 end)
 
@@ -1055,7 +1055,7 @@ test(
 		Clock.Manual(true)
 		Clock.Reset()
 
-		-- 1. Clock.reset() inside a timer callback does not resurrect deferredNext timers
+		-- 1. Clock.Reset() inside a timer callback does not resurrect deferredNext timers
 		local resurrected = false
 		Clock.Delay(0, function()
 			Clock.Delay(0, function()
@@ -1067,9 +1067,9 @@ test(
 		end)
 		Clock.Step(0.01, 0.01)
 		Clock.Step(0.01, 0.01)
-		expect(not resurrected, "Clock.reset() drops deferredNext timers scheduled earlier in the same frame")
+		expect(not resurrected, "Clock.Reset() drops deferredNext timers scheduled earlier in the same frame")
 
-		-- 2. Clock.slot().active() clears after Clock.reset(), and slot:Destroy() is Cleanable
+		-- 2. Clock.Slot().active() clears after Clock.Reset(), and slot:Destroy() is Cleanable
 		const slot = Clock.Slot()
 		local slotFired = false
 		slot.Delay(1, function()
@@ -1077,7 +1077,7 @@ test(
 		end)
 		expect(slot.Active(), "slot active after delay")
 		Clock.Reset()
-		expect(not slot.Active(), "slot.active() is false after Clock.reset()")
+		expect(not slot.Active(), "slot.active() is false after Clock.Reset()")
 		Clock.Step(5)
 		expect(not slotFired, "reset slot never fires")
 
@@ -1169,7 +1169,7 @@ test("clock · min-heap FIFO tie-breaking, leaf sift-down boundaries, and monoto
 		Clock.Step(0.5, 0.5)
 		eq(mixedOrder, { "a", "b", "c", "d", "e", "f", "g" }, "mixed heap deadlines and ties fire in (due, seq) order")
 
-		-- 5. Multi-frame step advances Clock.now() monotonically on every intermediate frame
+		-- 5. Multi-frame step advances Clock.Now() monotonically on every intermediate frame
 		const start = Clock.Now()
 		const frameTimes: { number } = {}
 		const disc = Clock.Connect("Heartbeat", function()
@@ -1211,7 +1211,7 @@ test("clock · rescheduling args, self-cancel cleanup, map teardown, sibling dis
 		expect(not selfDelayResumed, "self-cancelled delay does not resume yielded thread")
 		Clock.Reset()
 		if not IS_ROBLOX then
-			eq(coroutine.status(selfDelay), "suspended", "Clock.cancel clears timerOf before reset")
+			eq(coroutine.status(selfDelay), "suspended", "Clock.Cancel clears timerOf before reset")
 			coroutine.close(selfDelay)
 		end
 
@@ -1229,7 +1229,7 @@ test("clock · rescheduling args, self-cancel cleanup, map teardown, sibling dis
 		expect(not selfDeferResumed, "self-cancelled defer does not resume yielded thread")
 		Clock.Reset()
 		if not IS_ROBLOX then
-			eq(coroutine.status(selfDefer), "suspended", "Clock.cancel clears deferredOf before reset")
+			eq(coroutine.status(selfDefer), "suspended", "Clock.Cancel clears deferredOf before reset")
 			coroutine.close(selfDefer)
 		end
 
@@ -1287,7 +1287,7 @@ test("clock · rescheduling args, self-cancel cleanup, map teardown, sibling dis
 		discFirst()
 		expect(not secondRan, "subscriber disconnected by an earlier subscriber does not fire in that frame")
 
-		-- 5. Clock.slot() forwards variadic arguments and clears current before running 0-arg callbacks
+		-- 5. Clock.Slot() forwards variadic arguments and clears current before running 0-arg callbacks
 		const slot = Clock.Slot()
 		local gotA: string? = nil
 		local gotB: number? = nil
@@ -1341,7 +1341,7 @@ test("clock · frameHook defer drain, reset abort across all runFrame phases, an
 		sig:Destroy()
 		eq(order, { "effect", "effect-defer", "heartbeat" }, "frameHook drains deferred work before Heartbeat")
 
-		-- 2. Clock.reset() inside every runFrame phase aborts remaining stages while staying manual
+		-- 2. Clock.Reset() inside every runFrame phase aborts remaining stages while staying manual
 		local leaked = false
 		const function markLeaked()
 			leaked = true
@@ -1354,7 +1354,7 @@ test("clock · frameHook defer drain, reset abort across all runFrame phases, an
 			Clock.Defer(markLeaked)
 		end)
 		Clock.Step(0)
-		expect(not leaked and Clock.IsManual(), "Clock.reset() in timer aborts remaining runFrame stages")
+		expect(not leaked and Clock.IsManual(), "Clock.Reset() in timer aborts remaining runFrame stages")
 		Clock.Reset()
 
 		-- (b) post-timer defer resets -> skips PreRender
@@ -1364,7 +1364,7 @@ test("clock · frameHook defer drain, reset abort across all runFrame phases, an
 			Clock.Connect("PreRender", markLeaked)
 		end)
 		Clock.Step(0)
-		expect(not leaked, "Clock.reset() in pre-render defer aborts PreRender")
+		expect(not leaked, "Clock.Reset() in pre-render defer aborts PreRender")
 		Clock.Reset()
 
 		-- (c) PreRender subscriber resets -> skips post-render drain
@@ -1374,7 +1374,7 @@ test("clock · frameHook defer drain, reset abort across all runFrame phases, an
 			Clock.Defer(markLeaked)
 		end)
 		Clock.Step(0)
-		expect(not leaked, "Clock.reset() in PreRender aborts post-render drain")
+		expect(not leaked, "Clock.Reset() in PreRender aborts post-render drain")
 		Clock.Reset()
 
 		-- (d) post-render defer resets -> skips frameHook
@@ -1393,7 +1393,7 @@ test("clock · frameHook defer drain, reset abort across all runFrame phases, an
 			end)
 		end)
 		Clock.Step(0)
-		expect(not leaked, "Clock.reset() in post-render defer aborts frameHook")
+		expect(not leaked, "Clock.Reset() in post-render defer aborts frameHook")
 		effD:Destroy()
 		sigD:Destroy()
 		Clock.Reset()
@@ -1410,7 +1410,7 @@ test("clock · frameHook defer drain, reset abort across all runFrame phases, an
 		Interfacer.Flush()
 		sigE:Set(1)
 		Clock.Step(0)
-		expect(not leaked, "Clock.reset() in frameHook aborts post-frameHook drain")
+		expect(not leaked, "Clock.Reset() in frameHook aborts post-frameHook drain")
 		effE:Destroy()
 		sigE:Destroy()
 		Clock.Reset()
@@ -1429,7 +1429,7 @@ test("clock · frameHook defer drain, reset abort across all runFrame phases, an
 		Interfacer.Flush()
 		sigF:Set(1)
 		Clock.Step(0)
-		expect(not leaked, "Clock.reset() in post-frameHook defer aborts Heartbeat")
+		expect(not leaked, "Clock.Reset() in post-frameHook defer aborts Heartbeat")
 		effF:Destroy()
 		sigF:Destroy()
 		Clock.Reset()
@@ -1441,10 +1441,10 @@ test("clock · frameHook defer drain, reset abort across all runFrame phases, an
 			Clock.Defer(markLeaked)
 		end)
 		Clock.Step(0)
-		expect(not leaked, "Clock.reset() in Heartbeat aborts post-heartbeat drain")
+		expect(not leaked, "Clock.Reset() in Heartbeat aborts post-heartbeat drain")
 		Clock.Reset()
 
-		-- 3. Large Clock.now() uses scaled tolerance and inclusive <= deadline comparison
+		-- 3. Large Clock.Now() uses scaled tolerance and inclusive <= deadline comparison
 		if Clock.Now() < 1e4 then
 			Clock.Step(1e4, 1e4)
 		end
@@ -1455,7 +1455,7 @@ test("clock · frameHook defer drain, reset abort across all runFrame phases, an
 		Clock.Step(0.1)
 		Clock.Step(0.1)
 		Clock.Step(0.1)
-		expect(driftFired, "scaled tolerance absorbs float drift across repeated steps at large Clock.now()")
+		expect(driftFired, "scaled tolerance absorbs float drift across repeated steps at large Clock.Now()")
 
 		const tol = math.max(1e-9, math.abs(Clock.Now()) * 1e-12)
 		local boundaryFired = false
@@ -1491,17 +1491,17 @@ test(
 			if not IS_ROBLOX then
 				fails(function()
 					Clock.Delay(0.1, function() end)
-				end, "Clock.delay requires a task scheduler")
+				end, "Clock.Delay requires a task scheduler")
 				fails(function()
 					Clock.Wait(0.1)
-				end, "Clock.wait requires a task scheduler")
+				end, "Clock.Wait requires a task scheduler")
 				local liveDeferVal = 0
 				const th = Clock.Defer(function(v: number)
 					liveDeferVal = v
 				end, 7)
 				expect(
 					type(th) == "thread" and liveDeferVal == 7,
-					"live bare-Luau Clock.defer returns the resumed thread"
+					"live bare-Luau Clock.Defer returns the resumed thread"
 				)
 			end
 
@@ -1510,7 +1510,7 @@ test(
 			Clock.Step(1)
 			expect(
 				not staleTimerRan and not staleDeferRan,
-				"Clock.manual(false) drops pending timers and defers via reset"
+				"Clock.Manual(false) drops pending timers and defers via reset"
 			)
 		end)
 		Clock.Reset()
@@ -1566,7 +1566,7 @@ if not IS_ROBLOX then
 			Frame._internal.SetSignal(sig1.Signal)
 			expect(not Frame._internal.IsConnected() and sig1.connects == 0, "Frame starts idle and disconnected")
 
-			-- 1. Graph wake connects Frame, and Clock.manual(true) while connected disconnects immediately
+			-- 1. Graph wake connects Frame, and Clock.Manual(true) while connected disconnects immediately
 			s = Interfacer.Signal(0)
 			local seen = -1
 			e = Interfacer.Effect(function()
@@ -1576,12 +1576,12 @@ if not IS_ROBLOX then
 			Clock.Manual(true)
 			expect(
 				not Frame._internal.IsConnected() and #sig1.listeners == 0 and sig1.disconnects == 1,
-				"Clock.manual(true) disconnects an active Frame connection"
+				"Clock.Manual(true) disconnects an active Frame connection"
 			)
 			Interfacer.Flush()
 			expect(seen == 0, "manual flush drained pending Graph effect")
 
-			-- 2. Clock.manual(false) while idle re-arms wake hooks so subsequent Graph work reconnects
+			-- 2. Clock.Manual(false) while idle re-arms wake hooks so subsequent Graph work reconnects
 			Clock.Manual(false)
 			expect(not Frame._internal.IsConnected(), "leaving manual mode while idle stays disconnected")
 			s:Set(1)

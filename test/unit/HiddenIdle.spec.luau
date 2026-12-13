@@ -5,7 +5,7 @@ const Environment = if game ~= nil
 const Interfacer = Environment.Interfacer
 const Primitives = Interfacer.LoadPrimitives()
 
-Environment.sert.test.client("virtual collection · hidden scrolling stays idle until restored", function()
+const function TestHidden(Reusable: boolean)
 	const RunService = game:GetService("RunService")
 	local Checks = 0
 	local function Check(Condition: boolean, Description: string)
@@ -23,16 +23,35 @@ Environment.sert.test.client("virtual collection · hidden scrolling stays idle 
 		for Index = 1, #Items do
 			Items[Index] = Index
 		end
-		Collection = Primitives.VirtualCollection(Viewport, {
-			Items = Items,
-			GetKey = function(Value: number)
-				return Value
-			end,
-			Layout = { Kind = "List", ItemHeight = 40 },
-			Render = function()
-				return Instance.new("TextLabel")
-			end,
-		})
+		const function Key(Value: number)
+			return Value
+		end
+		const function Height(Index: number)
+			return 36 + Index % 9
+		end
+		if Reusable then
+			Collection = Primitives.ReusableVirtualCollection(Viewport, {
+				Items = Items,
+				GetKey = Key,
+				Layout = { Kind = "List", ItemHeight = Height },
+				CreateCell = function()
+					return {
+						Root = Instance.new("TextLabel"),
+						Reset = function() end,
+						Attach = function() end,
+					}
+				end,
+			})
+		else
+			Collection = Primitives.VirtualCollection(Viewport, {
+				Items = Items,
+				GetKey = Key,
+				Layout = { Kind = "List", ItemHeight = Height },
+				Render = function()
+					return Instance.new("TextLabel")
+				end,
+			})
+		end
 	end)
 	local function WaitFrames(Count: number)
 		for _ = 1, Count do
@@ -67,4 +86,12 @@ Environment.sert.test.client("virtual collection · hidden scrolling stays idle 
 		error(Failure, 0)
 	end
 	assert(Checks == 6)
+end
+
+Environment.sert.test.client("virtual collection · hidden scrolling stays idle until restored", function()
+	TestHidden(false)
+end)
+
+Environment.sert.test.client("reusable collection · hidden scrolling stays idle until restored", function()
+	TestHidden(true)
 end)

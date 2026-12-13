@@ -34,7 +34,7 @@ else
 	})
 	engine:bindCompat(Compat)
 	Compat.TypeOf = Compat.typeof
-	Compat.services = engine.services
+	Compat.Services = engine.services
 	-- The engine's RunService phases run in Interfacer's Heartbeat; Clock.reset drops subscribers, so env.reset re-bridges.
 	function bridge()
 		HeadlessClock.Connect("Heartbeat", function(dt: number)

@@ -6,7 +6,7 @@ Keyboard and gamepad shortcuts scoped to the screens and components that registe
 highest `priority` (then the newest binding) wins.
 
 ```luau
-Hotkeys.Bind("Ctrl+K", openPalette, { description = "Search commands", group = "General" })
+Hotkeys.Bind("Ctrl+K", openPalette, { Description = "Search commands", Group = "General" })
 ```
 ]]
 

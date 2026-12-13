@@ -239,6 +239,6 @@ for _, name in string.split("FromLinear,ToLinear", ",") do
 	expectColorCallerError(callWith((Interfacer.Color.SRGB :: any)[name], fakeColor), `sRGB.{name}`)
 	expectColorCallerError(callWith((Oklab :: any)[name], lab), `Oklab.{name}`)
 end
-expectColorCallerError(callWith(Oklab.fromRGB, fakeColor), "Oklab.fromRGB")
+expectColorCallerError(callWith(Oklab.FromRGB, fakeColor), "Oklab.FromRGB")
 expectColorCallerError(callWith(Oklab.ToRGB, lab), "Oklab.toRGB")
 print("standalone ok")

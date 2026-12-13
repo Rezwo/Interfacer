@@ -148,7 +148,7 @@ end)
 -- Headless only: the sert.env engine's services are writable, so a spec can play the player changing a setting.
 const engineTest = if env.engine ~= nil then test else sert.test.skip
 engineTest("responsive · the live nodes follow the engine's services", function()
-	const services = env.Compat.services
+	const services = env.Compat.Services
 	const Enum = env.Enum
 	const GuiService, UserInputService = services.GuiService, services.UserInputService
 	const obsScope = Interfacer.Scope(function()
@@ -405,7 +405,7 @@ engineTest(
 			screen = Interfacer.New("ScreenGui")({
 				Name = "ViewportGui",
 				IgnoreGuiInset = true,
-				Parent = env.Compat.services.Players.LocalPlayer.PlayerGui,
+				Parent = env.Compat.Services.Players.LocalPlayer.PlayerGui,
 				panel,
 			})
 		end)
@@ -465,7 +465,7 @@ test("responsive · scaleOf/breakpointOf edge inputs and platform/input service 
 	expect(inputFor("MouseMovement") == "keyboard" and inputFor("Touch") == "touch", "pointer & touch map accurately")
 
 	if not IS_ROBLOX and env.engine ~= nil then
-		const services = env.Compat.services
+		const services = env.Compat.Services
 		const Enum = env.Enum
 		const UserInputService = services.UserInputService
 		const VRService = services.VRService
@@ -646,7 +646,7 @@ test("responsive · 0.6.0 regressions: PartialConfig validation and IsTenFootInt
 	end), "breakpointOf rejects NaN breakpoints")
 
 	if not env.IS_ROBLOX then
-		const services = env.Compat.services
+		const services = env.Compat.Services
 		const GuiService, UserInputService = services.GuiService, services.UserInputService
 		const prevTenFoot = rawget(GuiService, "IsTenFootInterface")
 		const prevKb, prevMouse = UserInputService.KeyboardEnabled, UserInputService.MouseEnabled

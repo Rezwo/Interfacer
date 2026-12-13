@@ -206,6 +206,17 @@ def _first_command(argv: list[str]) -> str | None:
 def main() -> int:
     argv, root, py_name = sys.argv[1:], find_root(sys.argv[1:]), ("python3" if os.name != "nt" else "python")
     env = {**os.environ, "SERT_ROOT": str(root), "SERT_PYTHON": os.environ.get("SERT_PYTHON") or py_name}
+    # Luau's Windows aliases cannot cross volumes between a project and
+    # temporary runner files. Keep those files on the checkout drive.
+    if sys.platform == "win32":
+        import tempfile
+
+        if Path(tempfile.gettempdir()).drive.lower() != root.drive.lower():
+            scratch = root / ".sert" / "tmp"
+            scratch.mkdir(parents=True, exist_ok=True)
+            env["TEMP"] = env["TMP"] = str(scratch)
+        if cache_dir().drive.lower() != root.drive.lower():
+            os.environ["SERT_CACHE"] = env["SERT_CACHE"] = str(root / ".sert" / "cache")
     if source := os.environ.get("SERT_SOURCE"):
         return _run_checkout(Path(os.path.expanduser(source)).resolve(), argv, env)
     shared, local = load_toml(root / "sert.toml"), load_toml(root / "sert.local.toml")

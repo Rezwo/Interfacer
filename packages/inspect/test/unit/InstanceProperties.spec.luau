@@ -381,7 +381,7 @@ test(
 		const tree = InstanceTree.Adapter({
 			Root = root,
 			Interval = 0.05,
-			properties = {
+			Properties = {
 				Interval = 0.05,
 				WatchLimit = 1,
 			},
@@ -389,10 +389,10 @@ test(
 		const t1Id = tree.Id(t1) :: string
 		const t2Id = tree.Id(t2) :: string
 		const treeEvents = { t1 = {}, t2 = {} }
-		const stopT1 = tree.properties.Watch(t1Id, function(name)
+		const stopT1 = tree.Properties.Watch(t1Id, function(name)
 			table.insert(treeEvents.t1, name)
 		end)
-		const stopT2 = tree.properties.Watch(t2Id, function(name)
+		const stopT2 = tree.Properties.Watch(t2Id, function(name)
 			table.insert(treeEvents.t2, name)
 		end)
 		t1:AddTag("A")
@@ -553,7 +553,7 @@ ctest(
 		})
 
 		const ok, err = pcall(function()
-			const props = adapter.properties("part")
+			const props = adapter.Properties("part")
 			local castShadow = nil
 			for _, info in props do
 				if info.Name == "CastShadow" then
@@ -1585,7 +1585,7 @@ test(
 				error("locked callback boom")
 			end,
 		})
-		const lockedProps = lockedThrows.properties("p1")
+		const lockedProps = lockedThrows.Properties("p1")
 		expect.eq(#lockedProps, 2)
 		expect.eq(lockedProps[1].ReadOnly, "Write guard failed")
 		expect.eq(lockedProps[2].ReadOnly, "Write guard failed")
@@ -1610,7 +1610,7 @@ test(
 				return nil
 			end,
 		})
-		const writableProps = writableThrows.properties("p1")
+		const writableProps = writableThrows.Properties("p1")
 		expect.eq(writableProps[1].Name, "CastShadow")
 		expect.eq(writableProps[1].ReadOnly, "Write guard failed")
 		expect.eq(writableProps[2].Name, "Name")

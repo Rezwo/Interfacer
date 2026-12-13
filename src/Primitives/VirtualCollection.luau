@@ -8,10 +8,7 @@ const Geometry = require("./VirtualGeometry")
 const Synchronous = require("./VirtualSynchronous")
 
 export type Key = Geometry.Key
-export type ReadValue<ValueType> = setmetatable<{
-	read Get: (Self: any) -> ValueType,
-	read Peek: (Self: any) -> ValueType,
-}, { __call: (Self: any) -> ValueType }>
+export type ReadValue<ValueType> = Graph.Node<ValueType>
 export type Layout = {
 	Kind: "List" | "Grid",
 	ItemHeight: number | (Row: number) -> number,
@@ -735,16 +732,7 @@ Schedule = function(Self: CollectionData)
 	end
 	DirtyCollections[Self] = true
 	if not DisconnectFrame then
-		if Clock.IsManual() then
-			DisconnectFrame = Clock.Connect("PreRender", DrainFrame)
-		else
-			local RunService = game:GetService("RunService")
-			local Name = "InterfacerVirtualRender_" .. game:GetService("HttpService"):GenerateGUID(false)
-			RunService:BindToRenderStep(Name, Enum.RenderPriority.Last.Value, DrainFrame)
-			DisconnectFrame = function()
-				RunService:UnbindFromRenderStep(Name)
-			end
-		end
+		DisconnectFrame = Clock.Connect("PreRender", DrainFrame)
 	end
 end
 

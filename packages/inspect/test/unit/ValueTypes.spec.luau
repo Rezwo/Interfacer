@@ -429,13 +429,13 @@ ctest(
 )
 
 test(
-	"value types · ValueTypes.CFrame.lookAt honors preferredUp, guards ±Y collinearity, zero-length, and NaN",
+	"value types · ValueTypes.CFrame.LookAt honors preferredUp, guards ±Y collinearity, zero-length, and NaN",
 	function()
 		const CF = ValueTypes.CFrame
 		const origin = Vector3.new(3, 4, 5)
 
 		-- +Y and -Y look vectors fall back to up = Vector3.zAxis when no preferredUp is given.
-		const upLook = CF.lookAt(origin, Vector3.new(0, 10, 0))
+		const upLook = CF.LookAt(origin, Vector3.new(0, 10, 0))
 		expect(upLook ~= nil, "+Y look vector succeeds")
 		expect(CF.IsFinite(upLook), "+Y CFrame has no NaN components")
 		expect(upLook.Position:FuzzyEq(origin, 1e-5))
@@ -444,12 +444,12 @@ test(
 		expect(upLook.RightVector:FuzzyEq(Vector3.xAxis, 1e-5))
 
 		-- Caller preferredUp is consulted BEFORE ±Y collinearity fallback.
-		const preferredVertical = CF.lookAt(origin, Vector3.yAxis, Vector3.xAxis)
+		const preferredVertical = CF.LookAt(origin, Vector3.yAxis, Vector3.xAxis)
 		expect(preferredVertical ~= nil and CF.IsFinite(preferredVertical))
 		expect(preferredVertical.LookVector:FuzzyEq(Vector3.yAxis, 1e-5))
 		expect(preferredVertical.UpVector:FuzzyEq(Vector3.xAxis, 1e-5), "preferredUp = +X honored along +Y look")
 
-		const downLook = CF.lookAt(origin, -Vector3.yAxis)
+		const downLook = CF.LookAt(origin, -Vector3.yAxis)
 		expect(downLook ~= nil, "-Y look vector succeeds")
 		expect(CF.IsFinite(downLook), "-Y CFrame has no NaN components")
 		expect(downLook.LookVector:FuzzyEq(-Vector3.yAxis, 1e-5), "-Y LookVector preserved")
@@ -472,17 +472,17 @@ test(
 		expect(oriented ~= nil and CF.IsFinite(oriented))
 
 		-- Zero-length and near-zero (< 1e-6) vectors are rejected.
-		expect.eq(CF.lookAt(origin, Vector3.zero), nil, "zero look vector rejected")
-		expect.eq(CF.lookAt(origin, Vector3.new(0, 1e-7, 0)), nil, "sub-epsilon look vector rejected")
+		expect.eq(CF.LookAt(origin, Vector3.zero), nil, "zero look vector rejected")
+		expect.eq(CF.LookAt(origin, Vector3.new(0, 1e-7, 0)), nil, "sub-epsilon look vector rejected")
 		expect.eq(CF.WithLook(base, Vector3.zero), nil)
 		expect.eq(CF.WithRight(base, Vector3.zero), nil)
 		expect.eq(CF.WithUp(base, Vector3.zero), nil)
 
 		-- NaN and ±inf inputs are rejected across lookAt, Euler orientation, position, and text parsing.
 		const nan = 0 / 0
-		expect.eq(CF.lookAt(origin, Vector3.new(nan, 0, -1)), nil, "NaN look vector rejected")
-		expect.eq(CF.lookAt(Vector3.new(nan, 0, 0), Vector3.zAxis), nil, "NaN origin rejected")
-		expect.eq(CF.lookAt(origin, Vector3.new(math.huge, 0, 0)), nil, "infinite look vector rejected")
+		expect.eq(CF.LookAt(origin, Vector3.new(nan, 0, -1)), nil, "NaN look vector rejected")
+		expect.eq(CF.LookAt(Vector3.new(nan, 0, 0), Vector3.zAxis), nil, "NaN origin rejected")
+		expect.eq(CF.LookAt(origin, Vector3.new(math.huge, 0, 0)), nil, "infinite look vector rejected")
 		expect.eq(CF.WithOrientation(base, Vector3.new(nan, 0, 0)), nil, "NaN Euler angles rejected")
 		expect.eq(CF.WithPosition(base, Vector3.new(0, nan, 0)), nil, "NaN position rejected")
 

@@ -66,7 +66,7 @@ export type PropertyAdapterBase = {
 	--[[
 	Returns reflected or inspected `PropertyInfo` entries for `id`.
 	]]
-	read properties: (id: string) -> { PropertyInfo },
+	read Properties: (id: string) -> { PropertyInfo },
 	--[[
 	Reads the current value of property `name` on `id`.
 	]]
@@ -215,7 +215,7 @@ export type ExplorerAdapterBase = {
 	--[[
 	Companion `PropertyAdapter` paired with this explorer tree, if any.
 	]]
-	read properties: PropertyAdapter?,
+	read Properties: PropertyAdapter?,
 	--[[
 	Returns the ancestor breadcrumb string for `id`, or `nil` for direct root children or missing ids.
 	]]

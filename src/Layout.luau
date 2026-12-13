@@ -5,7 +5,7 @@ Layout instance helpers with reactive arguments: `padding`, `corner`, `stroke`, 
 `gradient`, `aspectRatio`, `sizeConstraint`, `textSizeConstraint`, and `shadow`. Each helper is exported directly on `Interfacer`.
 
 ```luau
-Interfacer.New "Frame" { Interfacer.List { gap = 8, align = "center" }, Interfacer.Corner(12) }
+Interfacer.New "Frame" { Interfacer.List { Gap = 8, Align = "center" }, Interfacer.Corner(12) }
 ```
 ]]
 

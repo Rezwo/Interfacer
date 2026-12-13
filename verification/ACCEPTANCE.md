@@ -1,33 +1,58 @@
-# Public package verification
+# Verification at 303c0604
 
-This is a clean package export with a new Git history. It does not include the private development archive or its machine-local receipts.
+The headless and build checks pass. Native acceptance remains open. The verification machine had Roblox Player and no Roblox Studio executable. No Studio behavior or frame-time claim follows from the build checks.
 
-## Initial export checks
-
-- All **27 runtime Luau files** match the current practical package byte-for-byte. `SOURCE_IDENTITIES.json` records their SHA-256 values.
-- A fresh headless run recorded **253 passed, 0 failed, 78 skipped**. See `HEADLESS.json`. The skipped Roblox-specific checks are not counted as passes.
-- Exact calculation/callback/write assertions passed at **3, 500 and 5,000** independent bindings. See `COUNTS.json` and `CoreCounts.luau`.
-- The standalone model is built from these sources with Rojo, not copied from a Studio place. It contains the runtime ModuleScripts and the upstream MIT notice, not players, game data, third-party icons or plugins.
-- Public files are selected by an explicit allowlist and scanned before publication. The public repository starts with a new root commit, not a filtered copy of the private history.
-
-## Not claimed
-
-This export does not run a new native Immediate/Deferred campaign, a competitive performance campaign, a full security proof or a bug-free certification. Previous local native testing is not relabeled as a new clean-clone run.
-
-The source uses modern Luau syntax, including read-only fields and type functions. Older/default analyzer modes can reject it and produce cascading diagnostics. Use a compatible SolverV2 configuration; this release does not claim that every analyzer mode is clean.
-
-The CLI identity used for the portable tests is recorded in each receipt. No executable tool binaries are distributed.
+| Sert project | Passed headless | Engine only |
+| --- | ---: | ---: |
+| Core | 649 | 11 |
+| Primitives | 179 | 66 |
+| Inspect | 38 | 12 |
+| Total | 866 | 89 |
 
 ## Reproduce
 
+Use Python 3.11+ with Luau 0.749, Rojo 7.7.1, StyLua 2.6.0 and luau-lsp 1.70.1 on PATH. The bootstrapper verifies Sert 0.4.0 with each project's lock. From a clean checkout run the following.
+
 ```sh
-python verify_distribution.py --luau PATH_TO_COMPATIBLE_LUAU
+python verify_distribution.py --luau /path/to/luau --full
 ```
 
-`--hashes-only` checks identity only and explicitly does not pass runtime acceptance. The distribution manifest excludes itself; review source changes before regenerating it.
+The default checks distribution and source identities, styles, module boundaries, auditor examples, model contents, suite counts, two standalone runs and twelve regression scripts. The retained FluxV052 scripts exercise older semantic regressions against the new API. CoreCounts checks nine exact calculation, callback and write counts. Full verification additionally runs StyLua, SolverV2 on production, network and 19 type fixtures (209 expected failing lines), builds the three Studio projects and network place, rebuilds the model and checks all 68 ModuleScripts, paths, sources and MIT value. The generated engine class inventory in src/Type/Instances.luau retains upstream's nocheck directive. The other runtime modules use strict mode.
 
-## Verbose naming and multiline blocks
+```sh
+python tools/sert.py run -j 1
+python tools/sert.py --root packages/primitives run -j 1
+python tools/sert.py --root packages/inspect run -j 1
+python tools/sert.py bench tools/bench.luau
+python verification/CheckModel.py dist/Interfacer.rbxm
+```
 
-The working sources now include a mechanical style cleanup after the initial export. They no longer match the initial export byte-for-byte. Current hashes are in `SOURCE_IDENTITIES.json`; the change record is in `STYLE_CLEANUP.json`. All 27 optimized instruction disassemblies match the initial export. Headless tests and exact counts were rerun; no new native or timing run is claimed.
+Use these individual commands during development. Review source diffs before refreshing SOURCE_IDENTITIES.json and DISTRIBUTION.json. The latter covers all tracked files except itself. The hashes-only mode skips runtime testing. EXPORT_AUDIT.json, STYLE_CLEANUP.json and FLUX_V052_PORT.md describe previous checkpoints.
 
-Run `python verification/CheckStyle.py` to check the specific abbreviated bindings and compact return blocks corrected in this pass. This is a targeted guard, not a complete naming linter.
+## Native checks still required
+
+Run the following on a Studio host. Record Studio version, signal behavior, client/server outcomes and skips. Repeat with immediate and deferred engine events. Check for script errors, orphan UI, stuck focus, stale callbacks and leaked connections.
+
+```sh
+python tools/sert.py studio --mode play --clients 2
+python tools/sert.py --root packages/primitives studio --suite ui
+python tools/sert.py --root packages/inspect studio --suite ui
+rojo build network.project.json -o build/Sync.rbxl
+```
+
+Open Sync.rbxl in Studio. Start Server & Clients with two clients. Wait for SYNC SERVER PASS and a SYNC CLIENT PASS from each client. The fixture checks initial readiness, shared state, per-player replacements, optimistic rejection, rollback and isolation. Also run the packaged model from ReplicatedStorage. Check for zero Sync remotes before first use, one shared pair after declaration, correct late join behavior and clean disconnects. Test modal focus restoration with keyboard, touch and gamepad. Scroll and resize both variable-height collections under UIScale, hide and restore their ScreenGui, then destroy their owner. The two HiddenIdle cases require real CanvasPosition changes with no hidden reconciliations.
+
+## Performance
+
+[PERFORMANCE.json](PERFORMANCE.json) records 12 balanced trials per variant, including an independent repeat of the candidate. Each process runs exact assertions, warmup and timing with Luau -O2. Each size processes 50,000 bindings in total. The driver adapts only the workload call spellings for each checkout. Medians and median absolute deviations are in milliseconds. Use public base 7741f3d and Flux 303c0604 as the two input directories.
+
+```sh
+python tools/compare.py /path/to/public-base /path/to/pinned-flux --trials 12
+```
+
+| Batch size | Public base | Flux | Interfacer | Repeat |
+| --- | ---: | ---: | ---: | ---: |
+| 500 | 136.385 | 162.063 | 159.886 | 161.639 |
+| 5,000 | 140.334 | 165.627 | 166.175 | 168.285 |
+
+Complete time rose about 17–18% against the previous public base. Construction accounted for most of the difference, rising from 84.8 to 107.3 ms and 86.4 to 111.1 ms respectively. Disposal was faster. Candidate medians were within 2% of the pinned upstream total. These measurements cover the headless graph workload only. Profile construction and real rendering separately before claiming an improvement.

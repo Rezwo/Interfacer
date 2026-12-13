@@ -30,8 +30,8 @@ test("compat · typeof and getService delegate to the active environment", funct
 	expect(Compat.GetService("Players") ~= nil, "getService resolves Players")
 	expect.eq(
 		Compat.GetService("RunService"),
-		Compat.services.RunService,
-		"getService shares cache with Compat.services"
+		Compat.Services.RunService,
+		"getService shares cache with Compat.Services"
 	)
 	if game == nil then
 		expect.eq(

@@ -7,10 +7,10 @@ the dialog does.
 
 ```luau
 local layer = DismissableLayer.New(menu, {
-	onDismiss = close,
-	inside = { anchorButton }, -- presses here don't dismiss (the button toggles the menu itself)
+	OnDismiss = close,
+	Inside = { anchorButton }, -- presses here don't dismiss (the button toggles the menu itself)
 })
-DismissableLayer.New(drawer, { onDismiss = close, passThrough = false, focus = true })
+DismissableLayer.New(drawer, { OnDismiss = close, PassThrough = false, Focus = true })
 ```
 ]]
 

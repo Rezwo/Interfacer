@@ -5,9 +5,9 @@ Windowed list and grid virtualizer for `ScrollingFrame`: renders only visible it
 instances as the user scrolls so large collections pay only for on-screen elements.
 
 ```luau
-local list = Virtualizer.Mount(scroller, { count = function()
+local list = Virtualizer.Mount(scroller, { Count = function()
     return #rows:Get()
-end, size = 48, render = row })
+end, Size = 48, Render = row })
 ```
 ]]
 
