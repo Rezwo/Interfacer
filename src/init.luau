@@ -1,284 +1,167 @@
 --!strict
-
-local Asynchronous = require("@self/Asynchronous")
+--!optimize 2
+-- Both optional namespaces depend on Core, never on this entry point.
+const Core = require("@self/Core")
 const Bind = require("@self/Bind")
-local Clock = require("@self/Clock")
-const Conditional = require("@self/Conditional")
-const Edit = require("@self/Edit")
-const Graph = require("@self/Graph")
-local Interact = require("@self/Interact")
-const Layout = require("@self/Layout")
-local Motion = require("@self/Motion")
-local Responsive = require("@self/Responsive")
-local Store = require("@self/Store")
-const Overlay = require("@self/Overlay")
-const Dialog = require("@self/Dialog")
-const VirtualCollection = require("@self/VirtualCollection")
-const Type = require("@self/Type")
-const ReusableVirtualCollection = require("@self/ReusableVirtualCollection")
 
-export type Node<ValueType> = Graph.Node<ValueType>
-export type State<ValueType> = Graph.State<ValueType>
-export type Reactive<ValueType> = Graph.Reactive<ValueType>
-export type Unwrap<ValueType> = Graph.Unwrap<ValueType>
-export type Dialog = Dialog.Dialog
-export type VirtualCollection = VirtualCollection.Collection
-export type VirtualRow<ItemType> = VirtualCollection.Row<ItemType>
-export type VirtualCollectionOptions<ItemType> = VirtualCollection.Options<ItemType>
-export type ReusableCollection = ReusableVirtualCollection.Collection
-export type ReusableCell<ItemType> = ReusableVirtualCollection.Cell<ItemType>
-export type CellAssignment<ItemType> = ReusableVirtualCollection.Assignment<ItemType>
-export type CellDefinition<ItemType> = ReusableVirtualCollection.Definition<ItemType>
-export type ReusableCollectionOptions<ItemType> = ReusableVirtualCollection.Options<ItemType>
-export type VirtualLayout = VirtualCollection.Layout
-export type DialogOptions = Dialog.DialogOptions
-export type DialogFactory = Dialog.DialogFactory
-export type DismissReason = Dialog.DismissReason
-export type Portal = Overlay.Portal
-export type Modal = Overlay.Modal
-export type ModalStack = Overlay.ModalStack
-export type Owner = Graph.Owner
-export type DefaultProp<ValueType> = Type.DefaultProp<ValueType>
-export type Cleanable = Graph.Cleanable
+export type Node<T> = Core.Node<T>
+export type State<T> = Core.State<T>
+export type Signal<T> = Core.Signal<T>
+export type Scope = Core.Scope
+export type Here = Core.Here
+export type Reactive<T> = Core.Reactive<T>
+export type Unwrap<T> = Core.Unwrap<T>
+export type Owner = Core.Owner
+export type Cleanable = Core.Cleanable
+export type Props<ClassName, Extra = {}> = Core.Props<ClassName, Extra>
+export type Merge<Base, Extra> = Core.Merge<Base, Extra>
+export type Child = Core.Child
+export type Children = Core.Children
+export type Component<P, I = Instance> = Core.Component<P, I>
+export type Partial<T> = Core.Partial<T>
+export type Pick<T, G> = Core.Pick<T, G>
+export type Omit<T, G> = Core.Omit<T, G>
+export type Portal = Core.Portal
+export type Directive = Core.Directive
+export type Selection = Core.Selection
+export type Model<T> = Core.Model<T>
+export type PropValue<T> = Core.PropValue<T>
+export type Otherwise = Core.Otherwise
+export type DefaultProp<T> = Core.DefaultProp<T>
+export type Async<T> = Core.Async<T>
+export type AsyncState = Core.AsyncState
+export type Context<T> = Core.Context<T>
+export type Selector<K> = Core.Selector<K>
+export type Spring<T> = Core.Spring<T>
+export type Tween<T> = Core.Tween<T>
+export type TweenConfig = Core.TweenConfig
+export type ClockPhase = Core.ClockPhase
+export type ClockSlot = Core.ClockSlot
+export type SyncSignal<T = unknown> = Core.SyncSignal<T>
+export type SyncWriteScope = Core.SyncWriteScope
+export type SyncValidator<T> = Core.SyncValidator<T>
+export type SyncNamespace = Core.SyncNamespace
+export type Datatypes = Core.Datatypes
+export type ScaleMode = Core.ScaleMode
+export type Breakpoint = Core.Breakpoint
+export type Breakpoints = Core.Breakpoints
+export type ResponsiveConfig = Core.ResponsiveConfig
+export type ResponsivePartialConfig = Core.ResponsivePartialConfig
+export type Input = Core.Input
+export type Platform = Core.Platform
+export type TextSize = Core.TextSize
+export type DisplaySize = Core.DisplaySize
+export type Length = Core.Length
+export type ReactiveLength = Core.ReactiveLength
+export type Insets = Core.Insets
+export type Align = Core.Align
+export type FlexAlign = Core.FlexAlign
+export type LineAlign = Core.LineAlign
+export type Direction = Core.Direction
+export type FlexMode = Core.FlexMode
+export type FlexConfig = Core.FlexConfig
+export type PaddingSides = Core.PaddingSides
+export type CornerSides = Core.CornerSides
+export type ListConfig = Core.ListConfig
+export type GridConfig = Core.GridConfig
+export type StrokeConfig = Core.StrokeConfig
+export type GradientConfig = Core.GradientConfig
+export type SizeConstraintConfig = Core.SizeConstraintConfig
+export type TextSizeConstraintConfig = Core.TextSizeConstraintConfig
+export type ShadowConfig = Core.ShadowConfig
 
-export type Properties<ClassName, Extra = {}> = Type.Merge<
-	Type.Properties<Type.Resolve<ClassName>>,
-	Extra
->
-export type Child = Type.Child
-export type Children = Type.Children
-
-export type Component<PropertiesType, InstanceType = Instance> = (
-	Properties : PropertiesType
-) -> InstanceType
-export type Partial<ValueType> = Edit.Partial<ValueType>
-export type Pick<ValueType, PropertyGroupType> = Edit.Pick<ValueType, PropertyGroupType>
-export type Omit<ValueType, PropertyGroupType> = Edit.Omit<ValueType, PropertyGroupType>
-
-export type Asynchronous<ValueType> = Asynchronous.Asynchronous<ValueType>
-export type AsynchronousState = Asynchronous.AsynchronousState
-export type Context<ValueType> = Graph.Context<ValueType>
-export type Selector<KeyType> = Conditional.Selector<KeyType>
-export type Spring<ValueType> = Motion.Spring<ValueType>
-export type Tween<ValueType> = Motion.TweenNode<ValueType>
-export type HoverOptions = Interact.HoverOptions
-
-export type Breakpoint = Responsive.Breakpoint
-export type Input = Responsive.Input
-export type Platform = Responsive.Platform
-export type TextSize = Responsive.TextSize
-export type DisplaySize = Responsive.DisplaySize
-
-export type Length = Layout.Length
-export type ReactiveLength = Layout.ReactiveLength
-export type Insets = Layout.Insets
-export type Align = Layout.Align
-export type FlexAlign = Layout.FlexAlign
-export type LineAlign = Layout.LineAlign
-export type Direction = Layout.Direction
-export type FlexMode = Layout.FlexMode
-export type FlexConfiguration = Layout.FlexConfiguration
-export type PaddingSides = Layout.PaddingSides
-export type CornerSides = Layout.CornerSides
-export type ListConfiguration = Layout.ListConfiguration
-export type GridConfiguration = Layout.GridConfiguration
-export type StrokeConfiguration = Layout.StrokeConfiguration
-export type GradientConfiguration = Layout.GradientConfiguration
-export type SizeConstraintConfiguration = Layout.SizeConstraintConfiguration
-export type TextSizeConstraintConfiguration = Layout.TextSizeConstraintConfiguration
-
-local ConstructInstance = Edit.New
-local EditInstance = Edit.Edit
-
-local NativeConstructors = setmetatable({}, {
-	__index = function(Self : any, Class : string)
-		if type(Class) ~= "string" then
-			error(`String expected, got {typeof(Class)}`)
-		end
-
-		Self[Class] = function(InstanceProperties : Type.Map<any>) : Instance
-			return ConstructInstance(Class, InstanceProperties)
-		end
-
-		return Self[Class]
+const Interfacer = table.freeze(setmetatable({
+	Compat = Core.Compat,
+	Clock = Core.Clock,
+	Color = Core.Color,
+	Defaults = Core.Defaults,
+	Find = Core.Find,
+	Flags = Core.Flags,
+	Motion = Core.Motion,
+	Responsive = Core.Responsive,
+	Store = Core.Store,
+	Sync = Core.Sync,
+	Signal = Core.Signal,
+	Computed = Core.Computed,
+	Effect = Core.Effect,
+	Getter = Core.Getter,
+	Setter = Core.Setter,
+	CreateSignal = Core.CreateSignal,
+	CreateMemo = Core.CreateMemo,
+	CreateEffect = Core.CreateEffect,
+	Scope = Core.Scope,
+	Here = Core.Here,
+	Flush = Core.Flush,
+	Cleanup = Core.Cleanup,
+	Dispose = Core.Dispose,
+	GetOwner = Core.GetOwner,
+	WithOwner = Core.WithOwner,
+	Read = Core.Read,
+	Raw = Core.Raw,
+	Untrack = Core.Untrack,
+	IsNode = Core.IsNode,
+	IsReactive = Core.IsReactive,
+	IsTracking = Core.IsTracking,
+	On = Core.On,
+	Listen = Core.Listen,
+	Context = Core.Context,
+	BindContext = Core.BindContext,
+	Async = Core.Async,
+	Selector = Core.Selector,
+	CreateStore = Core.CreateStore,
+	Split = Core.Split,
+	SplitOwn = Core.SplitOwn,
+	TakeChildren = Core.TakeChildren,
+	Prop = Core.Prop,
+	Own = Core.Own,
+	Merge = Core.Merge,
+	Safe = Core.Safe,
+	Property = Core.Property,
+	Collection = Core.Collection,
+	FromSignal = Core.FromSignal,
+	Model = Core.Model,
+	IsModel = Core.IsModel,
+	ModelNode = Core.ModelNode,
+	Portal = Core.Portal,
+	Attribute = Core.Attribute,
+	Tag = Core.Tag,
+	Changed = Core.Changed,
+	Ref = Core.Ref,
+	Clean = Core.Clean,
+	Show = Core.Show,
+	ShowKeyed = Core.ShowKeyed,
+	Switch = Core.Switch,
+	Otherwise = Core.Otherwise,
+	Presence = Core.Presence,
+	Pick = Core.Pick,
+	Fallback = Core.Fallback,
+	ForValue = Core.ForValue,
+	ForIndex = Core.ForIndex,
+	ForKey = Core.ForKey,
+	Spring = Core.Spring,
+	Tween = Core.Tween,
+	Padding = Core.Padding,
+	Corner = Core.Corner,
+	Stroke = Core.Stroke,
+	AspectRatio = Core.AspectRatio,
+	List = Core.List,
+	Grid = Core.Grid,
+	Flex = Core.Flex,
+	Scale = Core.Scale,
+	Gradient = Core.Gradient,
+	SizeConstraint = Core.SizeConstraint,
+	TextSizeConstraint = Core.TextSizeConstraint,
+	Shadow = Core.Shadow,
+	Mount = Core.Mount,
+	Edit = Core.Edit,
+	New = Core.New,
+	LoadPrimitives = function()
+		return require("@self/Primitives")
 	end,
-})
+	LoadInspect = function()
+		return require("@self/Inspect")
+	end,
+}, table.freeze({ __call = Bind.Call })))
 
-local Interfacer = {
-
-	Clock = table.freeze({
-		Now = Clock.Now,
-		Wall = Clock.Wall,
-		Delay = Clock.Delay,
-		Wait = Clock.Wait,
-		Defer = Clock.Defer,
-		Cancel = Clock.Cancel,
-		Connect = Clock.Connect,
-		Manual = Clock.Manual,
-		IsManual = Clock.IsManual,
-		Step = Clock.Step,
-		Drain = Clock.Drain,
-		Reset = Clock.Reset,
-	}),
-
-	Color = Motion.Color,
-
-	Defaults = Edit.Defaults,
-
-	Find = Edit.Find,
-
-	Flags = Edit.Flags,
-
-	Interact = table.freeze({
-		PointIn = Interact.PointIn,
-		Sunk = Interact.Sunk,
-		Covered = Interact.Covered,
-		Hover = Interact.Hover,
-		Press = Interact.Press,
-		Selected = Interact.Selected,
-		Focused = Interact.Focused,
-	}),
-
-	Layout = table.freeze({
-		Scale = Layout.Scale,
-	}),
-
-	Motion = table.freeze({
-		Step = Motion.Step,
-	}),
-
-	Responsive = table.freeze({
-		Configuration = Responsive.Configuration,
-		Platform = Responsive.Platform,
-		Viewport = Responsive.Viewport,
-		Scale = Responsive.Scale,
-		Breakpoint = Responsive.Breakpoint,
-		DisplaySize = Responsive.DisplaySize,
-		Input = Responsive.Input,
-		TextSize = Responsive.TextSize,
-		ReducedMotion = Responsive.ReducedMotion,
-		PreferredTransparency = Responsive.PreferredTransparency,
-		ScaleOf = Responsive.ScaleOf,
-		BreakpointOf = Responsive.BreakpointOf,
-	}),
-
-	Store = table.freeze({
-		Insert = Store.Insert,
-		Remove = Store.Remove,
-		Move = Store.Move,
-		Reconcile = Store.Reconcile,
-		Unwrap = Store.Unwrap,
-		Destroy = Store.Destroy,
-	}),
-
-	Dialog = Dialog.New,
-	VirtualCollection = VirtualCollection.New,
-	ReusableVirtualCollection = ReusableVirtualCollection.New,
-	Portal = Overlay.Portal,
-	ModalStack = Overlay.ModalStack,
-	State = Graph.State,
-	Computed = Graph.Computed,
-	Effect = Graph.Effect,
-	CreateSignal = Graph.CreateSignal,
-	CreateMemo = Graph.CreateMemo,
-	CreateEffect = Graph.CreateEffect,
-	Getter = Graph.Getter,
-	Setter = Graph.Setter,
-	Scope = Graph.Scope,
-	Flush = Graph.Flush,
-	Cleanup = Graph.Cleanup,
-	Dispose = Graph.Dispose,
-	GetOwner = Graph.GetOwner,
-	WithOwner = Graph.WithOwner,
-	Read = Graph.Read,
-	Raw = Graph.Raw,
-	Untrack = Graph.Untrack,
-	Retrack = Graph.Retrack,
-	IsNode = Graph.IsNode,
-	IsReactive = Graph.IsReactive,
-	FromSignal = Bind.FromSignal,
-	Listen = Bind.Listen,
-	On = Bind.On,
-
-	Context = Graph.Context,
-	BindContext = Graph.BindContext,
-	Asynchronous = Asynchronous.New,
-	Selector = Conditional.Selector,
-	CreateStore = Store.New,
-	Split = Edit.Split,
-	Prop = Edit.Prop,
-	Own = Edit.Own,
-	Merge = Edit.Merge,
-	Mount = Edit.Mount,
-	Safe = Graph.Safe,
-
-	Property = Bind.Property,
-	Model = Bind.Model,
-	IsModel = Bind.IsModel,
-	ModelNode = Bind.ModelNode,
-	Show = Conditional.Show,
-	ShowKeyed = Conditional.ShowKeyed,
-	Switch = Conditional.Switch,
-	Otherwise = Conditional.Otherwise,
-	Presence = Conditional.Presence,
-	Pick = Conditional.Pick,
-	Fallback = Conditional.Fallback,
-	ForValue = Conditional.ForValue,
-	ForIndex = Conditional.ForIndex,
-	ForKey = Conditional.ForKey,
-	Spring = Motion.Spring,
-	Tween = Motion.Tween,
-
-	Padding = Layout.Padding,
-	Corner = Layout.Corner,
-	Stroke = Layout.Stroke,
-	AspectRatio = Layout.AspectRatio,
-	List = Layout.List,
-	Grid = Layout.Grid,
-	Flex = Layout.Flex,
-	Gradient = Layout.Gradient,
-	SizeConstraint = Layout.SizeConstraint,
-	TextSizeConstraint = Layout.TextSizeConstraint,
-}
-
-local InterfacerMetatable = {}
-
-local BindReactiveNode = Bind.Node
-
-function InterfacerMetatable.__call(_ : any, Object : any, PropertyName : string?) : Graph.Node<any>
-	return BindReactiveNode(Object, PropertyName)
-end
-
-function Interfacer.Edit<ValueType>(TargetInstance : ValueType & Instance)
-	return function(InstanceProperties : Type.EditProperties<ValueType>) : ValueType
-		return EditInstance(TargetInstance, InstanceProperties)
-	end
-end
-
-function Interfacer.New<ValueType>(ClassName : ValueType | keyof<Type.Creatable>)
-	return NativeConstructors[ClassName] :: (
-			Type.Properties<Type.Resolve<ValueType>>
-		) -> Type.Resolve<ValueType>
-end
-
-if game then
-	local RunService = game:GetService("RunService")
-	local Frame : RBXScriptSignal = if RunService:IsClient() then RunService.PreRender else RunService.Heartbeat
-	Frame:Connect(function()
-		if not Clock.IsManual() then
-			Motion.Step()
-			Graph.Flush()
-		end
-	end)
-end
-
-Clock.Internal.SetFrame(function(DeltaTime : number)
-	Motion.Step(DeltaTime)
-	Graph.Flush()
-end)
-
-type FluxCall = {
-	__call : (Self : any, Object : any, PropertyName : string?) -> Graph.Node<any>,
-}
-
-return table.freeze(setmetatable(Interfacer, table.freeze(InterfacerMetatable) :: FluxCall))
+export type Namespace = typeof(Interfacer)
+return Interfacer

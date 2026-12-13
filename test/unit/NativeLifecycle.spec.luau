@@ -1,9 +1,11 @@
 --!strict
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Interfacer = require(ReplicatedStorage:WaitForChild("Flux")) :: any
-local Assertions = require(ReplicatedStorage:WaitForChild("sert")) :: any
+const Environment = if game ~= nil
+    then require(game:GetService("ReplicatedStorage"):WaitForChild("Interfacer.lib"):WaitForChild("env"))
+    else require("../lib/env")
+const Interfacer = Environment.Interfacer
+const Assertions = Environment.sert
 
-Assertions.rtest("native lifecycle · disposal during ChildAdded completes destruction", function()
+Assertions.test.roblox("native lifecycle · disposal during ChildAdded completes destruction", function()
 	local Container = Instance.new("Folder")
 	local Owner = Interfacer.Scope(function() end)
 	local Target : Instance? = nil
@@ -28,9 +30,9 @@ Assertions.rtest("native lifecycle · disposal during ChildAdded completes destr
 	Assertions(Releases == 1, "cleanup completes exactly once")
 end)
 
-Assertions.rtest("native lifecycle · replacement permanently disconnects the previous source", function()
-	local First = Interfacer.State("first")
-	local Second = Interfacer.State("second")
+Assertions.test.roblox("native lifecycle · replacement permanently disconnects the previous source", function()
+	local First = Interfacer.Signal("first")
+	local Second = Interfacer.Signal("second")
 	local Label = Instance.new("TextLabel")
 	local Owner = Interfacer.Scope(function()
 		Interfacer.Edit(Label)({ Text = First })
@@ -47,9 +49,9 @@ Assertions.rtest("native lifecycle · replacement permanently disconnects the pr
 	Assertions(Actual == "second", "a superseded source must never write again")
 end)
 
-Assertions.rtest("native lifecycle · replacement during initial assignment wins", function()
-	local First = Interfacer.State("first")
-	local Second = Interfacer.State("replacement")
+Assertions.test.roblox("native lifecycle · replacement during initial assignment wins", function()
+	local First = Interfacer.Signal("first")
+	local Second = Interfacer.Signal("replacement")
 	local Label = Instance.new("TextLabel")
 	local Owner = Interfacer.Scope(function() end)
 	local Replaced = false
@@ -77,13 +79,13 @@ Assertions.rtest("native lifecycle · replacement during initial assignment wins
 	Assertions(Replaced and Actual == "replacement", "the returning initial write must not restore its old registration")
 end)
 
-Assertions.rtest("native lifecycle · initial properties settle before parenting", function()
+Assertions.test.roblox("native lifecycle · initial properties settle before parenting", function()
 	local Container = Instance.new("Folder")
 	local Observed = ""
 	local Connection = Container.ChildAdded:Connect(function(Child)
 		Observed = (Child :: TextLabel).Text
 	end)
-	local Source = Interfacer.State("ready")
+	local Source = Interfacer.Signal("ready")
 	local Owner = Interfacer.Scope(function()
 		Interfacer.New("TextLabel")({ Text = Source, Parent = Container })
 	end)
@@ -95,12 +97,12 @@ Assertions.rtest("native lifecycle · initial properties settle before parenting
 	Assertions(Observed == "ready", "ChildAdded sees the initialized text")
 end)
 
-Assertions.rtest("native lifecycle · literal replacement unbinds reactive properties and attributes", function()
-	local Source = Interfacer.State("reactive")
+Assertions.test.roblox("native lifecycle · literal replacement unbinds reactive properties and attributes", function()
+	local Source = Interfacer.Signal("reactive")
 	local Label = Instance.new("TextLabel")
 	local Owner = Interfacer.Scope(function()
-		Interfacer.Edit(Label)({ Text = Source, __ATTR = { Status = Source } })
-		Interfacer.Edit(Label)({ Text = "literal", __ATTR = { Status = "literal" } })
+		Interfacer.Edit(Label)({ Text = Source, Interfacer.Attribute("Status", Source) })
+		Interfacer.Edit(Label)({ Text = "literal", Interfacer.Attribute("Status", "literal") })
 	end)
 	Source:Set("stale")
 	Interfacer.Flush()
@@ -111,10 +113,10 @@ Assertions.rtest("native lifecycle · literal replacement unbinds reactive prope
 	Assertions(Text == "literal" and Attribute == "literal", "literal assignments revoke both old registrations")
 end)
 
-Assertions.rtest("native lifecycle · disposing one editing owner preserves other properties", function()
+Assertions.test.roblox("native lifecycle · disposing one editing owner preserves other properties", function()
 	local Label = Instance.new("TextLabel")
-	local Source = Interfacer.State("text")
-	local Visibility = Interfacer.State(true)
+	local Source = Interfacer.Signal("text")
+	local Visibility = Interfacer.Signal(true)
 	local FirstOwner = Interfacer.Scope(function()
 		Interfacer.Edit(Label)({ Text = Source })
 	end)
@@ -133,8 +135,8 @@ Assertions.rtest("native lifecycle · disposing one editing owner preserves othe
 	Assertions(Text == "text" and not Visible, "scope cleanup revokes only its own resources")
 end)
 
-Assertions.rtest("native lifecycle · external destruction cancels queued bindings", function()
-	local Source = Interfacer.State("first")
+Assertions.test.roblox("native lifecycle · external destruction cancels queued bindings", function()
+	local Source = Interfacer.Signal("first")
 	local Label : TextLabel
 	local Destroyed = 0
 	local Owner = Interfacer.Scope(function()
@@ -156,8 +158,8 @@ Assertions.rtest("native lifecycle · external destruction cancels queued bindin
 	Assertions(Destroyed == 1, "native destruction runs exactly once")
 end)
 
-Assertions.rtest("native lifecycle · constructor failure releases bindings and preserves the Parent error", function()
-	local Source = Interfacer.State("initial")
+Assertions.test.roblox("native lifecycle · constructor failure releases bindings and preserves the Parent error", function()
+	local Source = Interfacer.Signal("initial")
 	local Captured : TextLabel? = nil
 	local Cleanups = 0
 	local Owner = Interfacer.Scope(function() end)
@@ -165,13 +167,13 @@ Assertions.rtest("native lifecycle · constructor failure releases bindings and 
 		Interfacer.WithOwner(Owner, function()
 			Interfacer.New("TextLabel")({
 				Text = Source,
-				__REF = function(Target : TextLabel)
+				Interfacer.Ref(function(Target : TextLabel)
 					Captured = Target
-				end,
-				__CLEAN = { function()
+				end),
+				Interfacer.Clean(function()
 					Cleanups += 1
 					error("cleanup-secondary")
-				end },
+				end),
 				Parent = "invalid-parent",
 			})
 		end)
@@ -186,10 +188,10 @@ Assertions.rtest("native lifecycle · constructor failure releases bindings and 
 	Source:Destroy()
 end)
 
-Assertions.rtest("native lifecycle · reactive Parent disposal completes its active write", function()
+Assertions.test.roblox("native lifecycle · reactive Parent disposal completes its active write", function()
 	local FirstContainer = Instance.new("Folder")
 	local SecondContainer = Instance.new("Folder")
-	local ParentSource = Interfacer.State(FirstContainer)
+	local ParentSource = Interfacer.Signal(FirstContainer)
 	local Target : TextLabel
 	local Owner = Interfacer.Scope(function()
 		Target = Interfacer.New("TextLabel")({ Text = "ready", Parent = ParentSource })
@@ -208,8 +210,8 @@ Assertions.rtest("native lifecycle · reactive Parent disposal completes its act
 	Assertions(Detached, "reactive Parent uses the same destruction lease as literal Parent")
 end)
 
-Assertions.rtest("native lifecycle · repeated remount keeps the model usable", function()
-	local Source = Interfacer.State("first")
+Assertions.test.roblox("native lifecycle · repeated remount keeps the model usable", function()
+	local Source = Interfacer.Signal("first")
 	local Container = Instance.new("Folder")
 	for Index = 1, 12 do
 		local Label : TextLabel
@@ -228,10 +230,10 @@ Assertions.rtest("native lifecycle · repeated remount keeps the model usable", 
 	Container:Destroy()
 end)
 
-Assertions.rtest("native lifecycle · disposal while reactive children attach detaches external children", function()
+Assertions.test.roblox("native lifecycle · disposal while reactive children attach detaches external children", function()
 	local Container = Instance.new("Folder")
 	local Child = Instance.new("Folder")
-	local Source = Interfacer.State({ Child })
+	local Source = Interfacer.Signal({ Child })
 	local Owner = Interfacer.Scope(function() end)
 	local Connection = Container.ChildAdded:Connect(function()
 		Owner:Destroy()
@@ -248,9 +250,9 @@ Assertions.rtest("native lifecycle · disposal while reactive children attach de
 	Assertions(Detached, "revoked child attachment cannot survive its active Parent write")
 end)
 
-Assertions.rtest("native lifecycle · disposed two-way initialization cannot install a late listener", function()
+Assertions.test.roblox("native lifecycle · disposed two-way initialization cannot install a late listener", function()
 	local Label = Instance.new("TextLabel")
-	local Source = Interfacer.State("first")
+	local Source = Interfacer.Signal("first")
 	local Owner = Interfacer.Scope(function() end)
 	local Connection = Label:GetPropertyChangedSignal("Text"):Connect(function()
 		Owner:Destroy()
@@ -268,7 +270,7 @@ Assertions.rtest("native lifecycle · disposed two-way initialization cannot ins
 	Assertions(Actual == "first", "a disposed owner cannot gain a two-way listener after its initial callback")
 end)
 
-Assertions.rtest("native lifecycle · event callbacks disconnect on scope disposal", function()
+Assertions.test.roblox("native lifecycle · event callbacks disconnect on scope disposal", function()
 	local Event : BindableEvent
 	local Calls = 0
 	local Owner = Interfacer.Scope(function()
@@ -284,11 +286,11 @@ Assertions.rtest("native lifecycle · event callbacks disconnect on scope dispos
 	Assertions(Calls == 1, "stale callbacks never run after their owner is disposed")
 end)
 
-Assertions.rtest("native lifecycle · child cleanup revokes before reentrant source writes", function()
+Assertions.test.roblox("native lifecycle · child cleanup revokes before reentrant source writes", function()
 	local Container = Instance.new("Folder")
 	local First = Instance.new("Folder")
 	local Second = Instance.new("Folder")
-	local Source = Interfacer.State({ First })
+	local Source = Interfacer.Signal({ First })
 	local Owner = Interfacer.Scope(function()
 		Interfacer.Edit(Container)({ Source })
 	end)
@@ -308,11 +310,11 @@ Assertions.rtest("native lifecycle · child cleanup revokes before reentrant sou
 	Assertions(Detached, "reentrant cleanup cannot resurrect a child registration")
 end)
 
-Assertions.rtest("native lifecycle · equality callback disposal cancels a late two-way listener", function()
+Assertions.test.roblox("native lifecycle · equality callback disposal cancels a late two-way listener", function()
 	local Label = Instance.new("TextLabel")
 	local Owner = Interfacer.Scope(function() end)
 	local Comparisons = 0
-	local Source = Interfacer.State("initial", function(First : string, Second : string)
+	local Source = Interfacer.Signal("initial", function(First : string, Second : string)
 		Comparisons += 1
 		Owner:Destroy()
 		return First == Second
@@ -329,9 +331,9 @@ Assertions.rtest("native lifecycle · equality callback disposal cancels a late 
 	Assertions(Before > 0 and Comparisons == Before and Actual == "initial", "listener returned after cancellation must disconnect immediately")
 end)
 
-Assertions.rtest("native lifecycle · replacing a two-way binding revokes its reverse listener", function()
-	local First = Interfacer.State("first")
-	local Second = Interfacer.State("second")
+Assertions.test.roblox("native lifecycle · replacing a two-way binding revokes its reverse listener", function()
+	local First = Interfacer.Signal("first")
+	local Second = Interfacer.Signal("second")
 	local Label = Instance.new("TextLabel")
 	local Owner = Interfacer.Scope(function()
 		Interfacer.Edit(Label)({ Text = Interfacer.Model(First) })

@@ -1,1309 +1,1361 @@
 --!strict
+--!optimize 2
+--[[
+Spring and tween animations (`spring`, `tween`) stepped once per frame.
 
-const Clock = require("./Clock")
-const Compatibility = require("./Compatibility")
-const Graph = require("./Graph")
+```luau
+const width = Interfacer.Spring(function() return if open() then 300 else 0 end)
+```
+]]
 
-local IsRoblox = Compatibility.IsRoblox
-local Color3 = Compatibility.Color3
-local ColorSequence = Compatibility.ColorSequence
-local ColorSequenceKeypoint = Compatibility.ColorSequenceKeypoint
-local Enum = Compatibility.Enum
-local NumberSequence = Compatibility.NumberSequence
-local NumberSequenceKeypoint = Compatibility.NumberSequenceKeypoint
-local TweenInfo = Compatibility.TweenInfo
-local UDim = Compatibility.UDim
-local UDim2 = Compatibility.UDim2
-local Vector2 = Compatibility.Vector2
-local Vector3 = Compatibility.Vector3
-local CompatibleTypeOf = Compatibility.TypeOf
-local ReportWarning = Compatibility.Warn
+const Clock, ColorModule, Compat, Flags, Graph, Responsive =
+	require("./Clock").Clock,
+	require("./Color"),
+	require("./Compat"),
+	require("./Flags"),
+	require("./Graph"),
+	require("./Responsive").Responsive
+const Enum, TweenInfo, Typeof, Warn = Compat.Enum, Compat.TweenInfo, Compat.TypeOf, Compat.Warn
+const RgbToOklab, Oklab_toRGB, IsHDRColor3 =
+	ColorModule._internal.RgbToOklab, ColorModule._internal.Oklab_toRGB, ColorModule._internal.IsHDRColor3
+const ClockLocal, Effect, IsTracking, Raw, Read, Untrack, Gi =
+	Clock.Now, Graph.Effect, Graph.IsTracking, Graph.Raw, Graph.Read, Graph.Untrack, Graph._internal
+const Isolate, IsDynamic, GraphRegister, SignalMT: any = Gi.Isolate, Gi.IsDynamic, Gi.Register, Gi.SignalMT
+const GetSignal, SetNode = SignalMT.Get, SignalMT.Set
 
-local ReadClock = Clock.Now
-local CreateEffect = Graph.Effect
-local IsDynamicValue = Graph.IsDynamic
-local ReadRawValue = Graph.Raw
-local ReadReactiveValue = Graph.Read
-local StateMetatable : any = getmetatable(Graph.State(nil) :: any)
-local GetStateValue = StateMetatable.Get
-local SetNodeValue = StateMetatable.Set
-
-type Reactive<ValueType> = Graph.Reactive<ValueType>
-
-type Unwrap<ValueType> = Graph.Unwrap<ValueType>
-
-export type Spring<ValueType> = Graph.Node<ValueType> & {
-
-	Impulse : (Self : any, Delta : ValueType) -> (),
-
-	SetVelocity : (Self : any, Velocity : ValueType) -> (),
-
-	SetCurrent : (Self : any, AnimatedValue : ValueType) -> (),
-
-	Snap : (Self : any, AnimatedValue : ValueType) -> (),
+--- @ignore
+type Reactive<T> = Graph.Reactive<T>
+--- @ignore
+type Unwrap<T> = Graph.Unwrap<T>
+--- @ignore
+type Hooks = {
+	read OnObserved: (self: unknown, fn: () -> ()) -> (),
+	read OnUnobserved: (self: unknown, fn: () -> ()) -> (),
 }
-
-export type TweenNode<ValueType> = Graph.Node<ValueType> & {
-	Snap : (Self : any, AnimatedValue : ValueType) -> (),
+--- @ignore
+type NodeLike<T> = {
+	read Peek: (self: unknown) -> T,
+	read Get: (self: unknown) -> T,
+	read Destroy: (self: unknown) -> (),
 }
-
-local function FromLinear(ComponentValue : number) : number
-	return if ComponentValue < 0.0031308
-		then ComponentValue * 12.92
-		else ComponentValue ^ (1 / 2.4) * 1.055 - 0.055
-end
-
-local function ToLinear(ComponentValue : number) : number
-	return if ComponentValue < 0.04045
-		then ComponentValue / 12.92
-		else ((ComponentValue + 0.055) / 1.055) ^ 2.4
-end
-
-local SrgbColorSpace = table.freeze({
-
-	FromLinear = function(ColorValue : Color3) : Color3
-		return Color3.new(
-			FromLinear(ColorValue.R),
-			FromLinear(ColorValue.G),
-			FromLinear(ColorValue.B)
-		)
-	end,
-
-	ToLinear = function(ColorValue : Color3) : Color3
-		return Color3.new(ToLinear(ColorValue.R), ToLinear(ColorValue.G), ToLinear(ColorValue.B))
-	end,
-})
-
-const function OklabToLinearRgb(
-	Lightness : number,
-	OpponentComponentA : number,
-	OpponentComponentB : number
-) : (number, number, number)
-	local LightnessRoot = Lightness
-		+ 0.3963377774 * OpponentComponentA
-		+ 0.2158037573 * OpponentComponentB
-	local MiddleRoot = Lightness
-		- 0.1055613458 * OpponentComponentA
-		- 0.0638541728 * OpponentComponentB
-	local ShortRoot = Lightness
-		- 0.0894841775 * OpponentComponentA
-		- 1.2914855480 * OpponentComponentB
-	local LightnessValue, MiddleComponent, SourceValue =
-		LightnessRoot * LightnessRoot * LightnessRoot,
-		MiddleRoot * MiddleRoot * MiddleRoot,
-		ShortRoot * ShortRoot * ShortRoot
-	return 4.0767416621 * LightnessValue
-		- 3.3077115913 * MiddleComponent
-		+ 0.2309699292 * SourceValue,
-		-1.2684380046 * LightnessValue + 2.6097574011 * MiddleComponent - 0.3413193965 * SourceValue,
-		-0.0041960863 * LightnessValue - 0.7034186147 * MiddleComponent + 1.7076147010 * SourceValue
-end
-
-const GamutTolerance = 1e-5
-
-const function LinearToOklab(
-	RedComponent : number,
-	GreenComponent : number,
-	BlueComponent : number
-) : (number, number, number)
-	local LightnessRoot = (
-		RedComponent * 0.4122214708
-		+ GreenComponent * 0.5363325363
-		+ BlueComponent * 0.0514459929
-	) ^ (1 / 3)
-	local MiddleRoot = (
-		RedComponent * 0.2119034982
-		+ GreenComponent * 0.6806995451
-		+ BlueComponent * 0.1073969566
-	) ^ (1 / 3)
-	local ShortRoot = (
-		RedComponent * 0.0883024619
-		+ GreenComponent * 0.2817188376
-		+ BlueComponent * 0.6299787005
-	) ^ (1 / 3)
-	return LightnessRoot * 0.2104542553 + MiddleRoot * 0.7936177850 - ShortRoot * 0.0040720468,
-		LightnessRoot * 1.9779984951 - MiddleRoot * 2.4285922050 + ShortRoot * 0.4505937099,
-		LightnessRoot * 0.0259040371 + MiddleRoot * 0.7827717662 - ShortRoot * 0.8086757660
-end
-
-const function RgbToOklab(RgbColor : Color3) : (number, number, number)
-	return LinearToOklab(ToLinear(RgbColor.R), ToLinear(RgbColor.G), ToLinear(RgbColor.B))
-end
-
-const function OklabComponentsToLinear(
-	Lightness : number,
-	OpponentComponentA : number,
-	OpponentComponentB : number,
-	Clamped : boolean?
-) : (number, number, number)
-	local RedValue, GreenValue, SecondValue =
-		OklabToLinearRgb(Lightness, OpponentComponentA, OpponentComponentB)
-	if
-		Clamped ~= false
-		and (
-			RedValue < 0
-			or GreenValue < 0
-			or SecondValue < 0
-			or RedValue > 1
-			or GreenValue > 1
-			or SecondValue > 1
-		)
-	then
-		if
-			RedValue >= -GamutTolerance
-			and GreenValue >= -GamutTolerance
-			and SecondValue >= -GamutTolerance
-			and RedValue <= 1 + GamutTolerance
-			and GreenValue <= 1 + GamutTolerance
-			and SecondValue <= 1 + GamutTolerance
-		then
-			return math.clamp(RedValue, 0, 1),
-				math.clamp(GreenValue, 0, 1),
-				math.clamp(SecondValue, 0, 1)
-		end
-		local ClampedLightness = math.clamp(Lightness, 0, 1)
-		local LowerBound, UpperBound = 0, 1
-		for _ = 1, 12 do
-			local MiddleValue = (LowerBound + UpperBound) / 2
-			local CandidateRed, CandidateGreen, CandidateBlue = OklabToLinearRgb(
-				ClampedLightness,
-				OpponentComponentA * MiddleValue,
-				OpponentComponentB * MiddleValue
-			)
-			if
-				CandidateRed >= 0
-				and CandidateGreen >= 0
-				and CandidateBlue >= 0
-				and CandidateRed <= 1
-				and CandidateGreen <= 1
-				and CandidateBlue <= 1
-			then
-				LowerBound = MiddleValue
-			else
-				UpperBound = MiddleValue
-			end
-		end
-		RedValue, GreenValue, SecondValue = OklabToLinearRgb(
-			ClampedLightness,
-			OpponentComponentA * LowerBound,
-			OpponentComponentB * LowerBound
-		)
-	end
-	return RedValue, GreenValue, SecondValue
-end
-
-const function OklabToSrgb(
-	Lightness : number,
-	OpponentComponentA : number,
-	OpponentComponentB : number,
-	Clamped : boolean?
-) : Color3
-	local RedValue, GreenValue, SecondValue =
-		OklabComponentsToLinear(Lightness, OpponentComponentA, OpponentComponentB, Clamped)
-	return Color3.new(FromLinear(RedValue), FromLinear(GreenValue), FromLinear(SecondValue))
-end
-
-local Oklab = {}
-
-function Oklab.FromLinear(ColorValue : Color3) : Vector3
-	return Vector3.new(LinearToOklab(ColorValue.R, ColorValue.G, ColorValue.B))
-end
-
-function Oklab.ToLinear(ColorValue : Vector3, Clamped : boolean?) : Color3
-	return Color3.new(OklabComponentsToLinear(ColorValue.X, ColorValue.Y, ColorValue.Z, Clamped))
-end
-
-function Oklab.FromRgb(RgbColor : Color3) : Vector3
-	return Vector3.new(RgbToOklab(RgbColor))
-end
-
-function Oklab.ToRgb(LabColor : Vector3, Clamped : boolean?) : Color3
-	return OklabToSrgb(LabColor.X, LabColor.Y, LabColor.Z, Clamped)
-end
-
-function Oklab.Lighten(LabColor : Vector3, Amount : number) : Vector3
-	return Vector3.new(math.clamp(LabColor.X + Amount, 0, 1), LabColor.Y, LabColor.Z)
-end
-
-function Oklab.Saturate(LabColor : Vector3, Amount : number) : Vector3
-	local FirstValue, SecondValue = LabColor.Y, LabColor.Z
-	local ComponentValue = math.sqrt(FirstValue * FirstValue + SecondValue * SecondValue)
-	if ComponentValue < 1e-6 then
-		return LabColor
-	end
-	local ChromaScale = math.max(ComponentValue + Amount, 0) / ComponentValue
-	return Vector3.new(LabColor.X, FirstValue * ChromaScale, SecondValue * ChromaScale)
-end
-
-function Oklab.RotateHue(LabColor : Vector3, Degrees : number) : Vector3
-	local RedValue = math.rad(Degrees)
-	local CosineOfAngle, SineOfAngle = math.cos(RedValue), math.sin(RedValue)
-	local FirstValue, SecondValue = LabColor.Y, LabColor.Z
-	return Vector3.new(
-		LabColor.X,
-		FirstValue * CosineOfAngle - SecondValue * SineOfAngle,
-		FirstValue * SineOfAngle + SecondValue * CosineOfAngle
-	)
-end
-
-function Oklab.Grayscale(LabColor : Vector3) : Vector3
-	return Vector3.new(LabColor.X, 0, 0)
-end
-
-function Oklab.Mix(FirstLabColor : Vector3, SecondLabColor : Vector3, Alpha : number) : Vector3
-	return FirstLabColor:Lerp(SecondLabColor, Alpha)
-end
-
-local Color = {
-	Oklab = table.freeze(Oklab),
-	Srgb = SrgbColorSpace,
+--- @ignore
+export type MotionOperators<T> = {
+	read __call: ((self: unknown, value: (T | NodeLike<T>)?) -> T)
+		& ((self: unknown, value: T | NodeLike<T>, force: boolean) -> T),
+	read __concat: Graph.OpCat,
+	read __tostring: (self: unknown) -> string,
+	read __unm: Graph.OpUnm,
+	read __add: Graph.OpAdd,
+	read __sub: Graph.OpAdd,
+	read __mul: Graph.OpMul,
+	read __div: Graph.OpDiv,
+	read __idiv: Graph.OpDiv,
+	read __mod: Graph.OpMod,
+	read __pow: Graph.OpMod,
+	read __lt: Graph.OpCmp,
+	read __le: Graph.OpCmp,
+	read __index: Hooks,
 }
+--[[
+Reactive spring animation node created by `Interfacer.Spring`.
+]]
+export type Spring<T> = setmetatable<
+	{
+		--[[
+	Reads the spring's current animated value without subscribing the caller.
+	]]
+		read Peek: (self: unknown) -> T,
+		--[[
+	Reads the spring's current animated value (`spring()` does the same) and subscribes the running reaction.
+	]]
+		read Get: (self: unknown) -> T,
+		--[[
+	Retargets the spring toward `value` from its current position (`spring(value)` does the same).
+	]]
+		read Set: (self: unknown, value: T | NodeLike<T>, force: boolean?) -> T,
+		--[[
+	Retargets the spring relative to its current target by calling `fn(target)` untracked.
+	]]
+		read Update: <N>(self: N, fn: ((current: T) -> T | NodeLike<T>)?) -> N,
+		--[[
+	Stops the spring and destroys the underlying reactive node.
+	]]
+		read Destroy: (self: unknown) -> (),
+		--[[
+	Registers `fn` to run with the spring's last value when destroyed.
+	]]
+		read OnDestroy: (self: unknown, fn: (oldValue: T) -> ()) -> (),
+		--[[
+	Adds `delta` to the spring's current velocity without changing its target.
+	]]
+		read Impulse: (self: unknown, delta: T | NodeLike<T>) -> (),
+		--[[
+	Replaces the spring's velocity outright without changing its target.
+	]]
+		read SetVelocity: (self: unknown, velocity: T | NodeLike<T>) -> (),
+		--[[
+	Sets the spring's current animated value immediately without altering its target or velocity.
+	]]
+		read SetCurrent: (self: unknown, value: T | NodeLike<T>) -> (),
+		--[[
+	Jumps both the target and current value to `value` (or the current target when omitted) and zeroes velocity.
+	]]
+		read Snap: <N>(self: N, value: (T | NodeLike<T>)?) -> N,
+		--- @ignore
+		read __fluxProp: T,
+	},
+	MotionOperators<T>
+>
 
-function Color.Lighten(ComponentValue : Color3, Amount : number) : Color3
-	local Lightness, FirstValue, SecondValue = RgbToOklab(ComponentValue)
-	return OklabToSrgb(math.clamp(Lightness + Amount, 0, 1), FirstValue, SecondValue)
-end
+--[[
+Reactive tween animation node created by `Interfacer.Tween`.
+]]
+export type Tween<T> = setmetatable<
+	{
+		--[[
+	Reads the tween's current animated value without subscribing the caller.
+	]]
+		read Peek: (self: unknown) -> T,
+		--[[
+	Reads the tween's current animated value (`tween()` does the same) and subscribes the running reaction.
+	]]
+		read Get: (self: unknown) -> T,
+		--[[
+	Retargets the tween toward `value` from its current position (`tween(value)` does the same).
+	]]
+		read Set: (self: unknown, value: T | NodeLike<T>, force: boolean?) -> T,
+		--[[
+	Retargets the tween relative to its current target by calling `fn(target)` untracked.
+	]]
+		read Update: <N>(self: N, fn: ((current: T) -> T | NodeLike<T>)?) -> N,
+		--[[
+	Stops the tween and destroys the underlying reactive node.
+	]]
+		read Destroy: (self: unknown) -> (),
+		--[[
+	Registers `fn` to run with the tween's last value when destroyed.
+	]]
+		read OnDestroy: (self: unknown, fn: (oldValue: T) -> ()) -> (),
+		--[[
+	Jumps both the target and current value to `value` (or the current target when omitted) and stops the tween.
+	]]
+		read Snap: <N>(self: N, value: (T | NodeLike<T>)?) -> N,
+		--- @ignore
+		read __fluxProp: T,
+	},
+	MotionOperators<T>
+>
 
-function Color.Saturate(ComponentValue : Color3, Amount : number) : Color3
-	local Lightness, FirstValue, SecondValue = RgbToOklab(ComponentValue)
-	local Chroma = math.sqrt(FirstValue * FirstValue + SecondValue * SecondValue)
-	if Chroma < 1e-6 then
-		return OklabToSrgb(Lightness, FirstValue, SecondValue)
-	end
-	local ChromaScale = math.max(Chroma + Amount, 0) / Chroma
-	return OklabToSrgb(Lightness, FirstValue * ChromaScale, SecondValue * ChromaScale)
-end
-
-function Color.RotateHue(ComponentValue : Color3, Degrees : number) : Color3
-	local Lightness, FirstValue, SecondValue = RgbToOklab(ComponentValue)
-	local RedValue = math.rad(Degrees)
-	local CosineOfAngle, SineOfAngle = math.cos(RedValue), math.sin(RedValue)
-	return OklabToSrgb(
-		Lightness,
-		FirstValue * CosineOfAngle - SecondValue * SineOfAngle,
-		FirstValue * SineOfAngle + SecondValue * CosineOfAngle
-	)
-end
-
-function Color.Grayscale(ComponentValue : Color3) : Color3
-	local Lightness = RgbToOklab(ComponentValue)
-	return OklabToSrgb(Lightness, 0, 0)
-end
-
-function Color.Mix(FirstValue : Color3, SecondValue : Color3, Progress : number) : Color3
-	local FirstLightness, FirstOpponentComponentA, FirstOpponentComponentB = RgbToOklab(FirstValue)
-	local SecondLightness, SecondOpponentComponentA, SecondOpponentComponentB =
-		RgbToOklab(SecondValue)
-	return OklabToSrgb(
-		FirstLightness + (SecondLightness - FirstLightness) * Progress,
-		FirstOpponentComponentA + (SecondOpponentComponentA - FirstOpponentComponentA) * Progress,
-		FirstOpponentComponentB + (SecondOpponentComponentB - FirstOpponentComponentB) * Progress
-	)
-end
-
-function Color.Luminance(ComponentValue : Color3) : number
-	return 0.2126 * ToLinear(ComponentValue.R)
-		+ 0.7152 * ToLinear(ComponentValue.G)
-		+ 0.0722 * ToLinear(ComponentValue.B)
-end
-
-const function ContrastLuminance(FirstLuminance : number, SecondLuminance : number) : number
-	return (math.max(FirstLuminance, SecondLuminance) + 0.05)
-		/ (math.min(FirstLuminance, SecondLuminance) + 0.05)
-end
-
-function Color.Contrast(FirstValue : Color3, SecondValue : Color3) : number
-	return ContrastLuminance(Color.Luminance(FirstValue), Color.Luminance(SecondValue))
-end
-
-local BlackColor = Color3.new(0, 0, 0)
-local WhiteColor = Color3.new(1, 1, 1)
-
-function Color.Readable(BackgroundColor : Color3, Dark : Color3?, Light : Color3?) : Color3
-	local DarkCandidate = Dark or BlackColor
-	local LightnessValue = Light or WhiteColor
-	local BackgroundLuminance = Color.Luminance(BackgroundColor)
-	return if ContrastLuminance(BackgroundLuminance, Color.Luminance(DarkCandidate))
-			>= ContrastLuminance(BackgroundLuminance, Color.Luminance(LightnessValue))
-		then DarkCandidate
-		else LightnessValue
-end
-
-table.freeze(Color)
-
-export type Animatable =
-	number
-	& vector
-	& CFrame
-	& Color3
-	& ColorSequence
-	& ColorSequenceKeypoint
-	& NumberRange
-	& NumberSequence
-	& NumberSequenceKeypoint
-	& Rect
-	& UDim
-	& UDim2
-	& Vector2
-	& Vector3
-
-local Round = math.round
-local Maximum = math.max
-local CreateColor3 = Color3.new
-local CreateColorSequence = ColorSequence.new
-local CreateColorKeypoint = ColorSequenceKeypoint.new
-local CreateNumberSequence = NumberSequence.new
-local CreateNumberKeypoint = NumberSequenceKeypoint.new
-local CreateUDim = UDim.new
-local CreateUDim2 = UDim2.new
-local CreateVector2 = Vector2.new
-local CreateVector3 = Vector3.new
-
-const function CreateRgbFromOklab(
-	Lightness : number,
-	OpponentComponentA : number,
-	OpponentComponentB : number,
-	Clamped : boolean
-) : Color3
-	local RedValue, GreenValue, SecondValue =
-		OklabComponentsToLinear(Lightness, OpponentComponentA, OpponentComponentB, Clamped)
-	return CreateColor3(
-		Maximum(FromLinear(RedValue), 0),
-		Maximum(FromLinear(GreenValue), 0),
-		Maximum(FromLinear(SecondValue), 0)
-	)
-end
-
-local Packers : { [string] : ({ number }, any) -> () } = {
-	number = function(Value, AnimatedValue : number)
-		Value[1] = AnimatedValue
-	end,
-	vector = function(Value, AnimatedValue : vector)
-		Value[1], Value[2], Value[3] = AnimatedValue.x, AnimatedValue.y, AnimatedValue.z
-	end,
-	Color3 = function(Progress, Value : Color3)
-		Progress[1], Progress[2], Progress[3] = RgbToOklab(Value)
-	end,
-	ColorSequence = function(Progress, Value : ColorSequence)
-		for Index, Key in Value.Keypoints do
-			local Base = (Index - 1) * 4
-			Progress[Base + 1], Progress[Base + 2], Progress[Base + 3], Progress[Base + 4] =
-				Key.Time, RgbToOklab(Key.Value)
-		end
-	end,
-	ColorSequenceKeypoint = function(Progress, Value : ColorSequenceKeypoint)
-		Progress[1], Progress[2], Progress[3], Progress[4] = Value.Time, RgbToOklab(Value.Value)
-	end,
-	NumberSequence = function(Progress, Value : NumberSequence)
-		for Index, Key in Value.Keypoints do
-			local Base = (Index - 1) * 3
-			Progress[Base + 1], Progress[Base + 2], Progress[Base + 3] =
-				Key.Time, Key.Value, Key.Envelope
-		end
-	end,
-	NumberSequenceKeypoint = function(Progress, Value : NumberSequenceKeypoint)
-		Progress[1], Progress[2], Progress[3] = Value.Time, Value.Value, Value.Envelope
-	end,
-	UDim = function(Progress, Value : UDim)
-		Progress[1], Progress[2] = Value.Scale, Value.Offset
-	end,
-	UDim2 = function(Progress, Value : UDim2)
-		Progress[1], Progress[2], Progress[3], Progress[4] =
-			Value.X.Scale, Value.X.Offset, Value.Y.Scale, Value.Y.Offset
-	end,
-	Vector2 = function(Progress, Value : Vector2)
-		Progress[1], Progress[2] = Value.X, Value.Y
-	end,
-	Vector3 = function(Progress, Value : Vector3)
-		Progress[1], Progress[2], Progress[3] = Value.X, Value.Y, Value.Z
-	end,
+--[[
+Table configuration accepted by `Interfacer.Tween` in place of a Roblox `TweenInfo` (also works outside Roblox).
+Non-finite (`math.huge` or `NaN`) and negative `DelayTime` values are sanitized to `0`.
+]]
+export type TweenConfig = {
+	Time: number?,
+	EasingStyle: (Enum.EasingStyle | string)?,
+	EasingDirection: (Enum.EasingDirection | string)?,
+	RepeatCount: number?,
+	Reverses: boolean?,
+	DelayTime: number?,
+	ReducedMotion: boolean?,
 }
+--- @ignore
+export type Curve = (alpha: number) -> number
+--- @ignore
+export type Motion = { [string]: any }
+--- @ignore
+export type EngineSpring = Motion
+--- @ignore
+export type EngineTween = Motion
+--- @ignore
+type PendingSpec = { [string]: any }
 
-local Unpackers : { [string] : ({ number }) -> any } = {
-	number = function(Value) : number
-		return Value[1]
-	end,
-	vector = function(Value) : vector
-		return vector.create(Value[1], Value[2], Value[3])
-	end,
-	Color3 = function(Progress) : Color3
-		return CreateRgbFromOklab(Progress[1], Progress[2], Progress[3], false)
-	end,
-	ColorSequence = function(Progress) : ColorSequence
-		local Count = #Progress // 4
-		local Key = table.create(Count) :: { ColorSequenceKeypoint }
-		for Index = 1, Count do
-			local Base = (Index - 1) * 4
-			Key[Index] = CreateColorKeypoint(
-				Progress[Base + 1],
-				CreateRgbFromOklab(Progress[Base + 2], Progress[Base + 3], Progress[Base + 4], true)
-			)
-		end
-		return CreateColorSequence(Key)
-	end,
-	ColorSequenceKeypoint = function(Progress) : ColorSequenceKeypoint
-		return CreateColorKeypoint(
-			Progress[1],
-			CreateRgbFromOklab(Progress[2], Progress[3], Progress[4], false)
-		)
-	end,
-	NumberSequence = function(Progress) : NumberSequence
-		local Count = #Progress // 3
-		local Key = table.create(Count) :: { NumberSequenceKeypoint }
-		for Index = 1, Count do
-			local Base = (Index - 1) * 3
-			Key[Index] =
-				CreateNumberKeypoint(Progress[Base + 1], Progress[Base + 2], Progress[Base + 3])
-		end
-		return CreateNumberSequence(Key)
-	end,
-	NumberSequenceKeypoint = function(Progress) : NumberSequenceKeypoint
-		return CreateNumberKeypoint(Progress[1], Progress[2], Progress[3])
-	end,
-	UDim = function(Progress) : UDim
-		return CreateUDim(Progress[1], Round(Progress[2]))
-	end,
-	UDim2 = function(Progress) : UDim2
-		return CreateUDim2(Progress[1], Round(Progress[2]), Progress[3], Round(Progress[4]))
-	end,
-	Vector2 = function(Progress) : Vector2
-		return CreateVector2(Progress[1], Progress[2])
-	end,
-	Vector3 = function(Progress) : Vector3
-		return CreateVector3(Progress[1], Progress[2], Progress[3])
-	end,
-}
-
-if IsRoblox then
-	local CreateCFrame = CFrame.new
-	local CreateCFrameFromAxisAngle = CFrame.fromAxisAngle
-	local CreateNumberRange = NumberRange.new
-	local CreateRect = Rect.new
-
-	Packers.CFrame = function(Progress, Value : CFrame)
-		local Position, FirstValue = Value:ToAxisAngle()
-		Progress[1], Progress[2], Progress[3], Progress[4], Progress[5], Progress[6], Progress[7] =
-			Value.X, Value.Y, Value.Z, Position.X, Position.Y, Position.Z, FirstValue
-	end
-	Packers.NumberRange = function(Progress, Value : NumberRange)
-		Progress[1], Progress[2] = Value.Min, Value.Max
-	end
-	Packers.Rect = function(Progress, Value : Rect)
-		Progress[1], Progress[2], Progress[3], Progress[4] =
-			Value.Min.X, Value.Min.Y, Value.Max.X, Value.Max.Y
-	end
-
-	Unpackers.CFrame = function(Progress) : CFrame
-		local Position, FirstValue =
-			CreateCFrame(Progress[1], Progress[2], Progress[3]),
-			CreateVector3(Progress[4], Progress[5], Progress[6])
-		return if FirstValue.Magnitude < 1e-6
-			then Position
-			else Position * CreateCFrameFromAxisAngle(FirstValue, Progress[7])
-	end
-	Unpackers.NumberRange = function(Progress) : NumberRange
-		return CreateNumberRange(Progress[1], Progress[2])
-	end
-	Unpackers.Rect = function(Progress) : Rect
-		return CreateRect(Progress[1], Progress[2], Progress[3], Progress[4])
+const Round, Math_max, Math_abs, Math_clamp, Sin, Cos, Sqrt, Exp, Pi =
+	math.round, math.max, math.abs, math.clamp, math.sin, math.cos, math.sqrt, math.exp, math.pi
+const UDim_new: any, UDim2_new: any, Vector2_new: any, Vector3_new: any =
+	if Compat.UDim then Compat.UDim.new else nil,
+	if Compat.UDim2 then Compat.UDim2.new else nil,
+	if Compat.Vector2 then Compat.Vector2.new else nil,
+	if Compat.Vector3 then Compat.Vector3.new else nil
+const KIND_OTHER, KIND_NUMBER, KIND_UDIM2, KIND_COLOR3, KIND_VECTOR, KIND_VECTOR2, KIND_VECTOR3, KIND_UDIM, KIND_CFRAME =
+	0, 1, 2, 3, 4, 5, 6, 7, 8
+const TYPE_KIND: { [string]: number } =
+	{ Number = 1, UDim2 = 2, Color3 = 3, Vector = 4, Vector2 = 5, Vector3 = 6, UDim = 7, CFrame = 8 }
+const SeqScratch: { any } = {}
+const function AlignQuat(Ref: { number }, Arr: { number })
+	if Ref[4] * Arr[4] + Ref[5] * Arr[5] + Ref[6] * Arr[6] + Ref[7] * Arr[7] < 0 then
+		Arr[4], Arr[5], Arr[6], Arr[7] = -Arr[4], -Arr[5], -Arr[6], -Arr[7]
 	end
 end
-
-local DataTypes = table.freeze({
-	Unpacker = function(Progress : string) : (({ number }) -> any)?
-		return Unpackers[Progress]
-	end,
-	Pack = function(Components : { number }, AnimatedValue : Animatable, Progress : string)
-		table.clear(Components)
-		local Pack = Packers[Progress]
-		if Pack then
-			Pack(Components, AnimatedValue)
-		end
-		return Components
-	end,
-})
-
-export type Curve = (Alpha : number) -> number
-
-local SineOfAngle, CosineOfAngle, Sqrt, Pi = math.sin, math.cos, math.sqrt, math.pi
-const BackOvershoot = 1.70158
-
-const function BounceOut(Progress : number) : number
-	if Progress < 1 / 2.75 then
-		return 7.5625 * Progress * Progress
-	elseif Progress < 2 / 2.75 then
-		Progress -= 1.5 / 2.75
-		return 7.5625 * Progress * Progress + 0.75
-	elseif Progress < 2.5 / 2.75 then
-		Progress -= 2.25 / 2.75
-		return 7.5625 * Progress * Progress + 0.9375
-	else
-		Progress -= 2.625 / 2.75
-		return 7.5625 * Progress * Progress + 0.984375
-	end
-end
-
-local Curves : { [string] : { In : Curve, Out : Curve, InOut : Curve? } } = {
-	Linear = {
-		In = function(Progress)
-			return Progress
-		end,
-		Out = function(Progress)
-			return Progress
-		end,
-	},
-	Sine = {
-		In = function(Progress)
-			return 1 - CosineOfAngle(Progress * Pi / 2)
-		end,
-		Out = function(Progress)
-			return SineOfAngle(Progress * Pi / 2)
-		end,
-		InOut = function(Progress)
-			return (1 - CosineOfAngle(Progress * Pi)) / 2
-		end,
-	},
-	Quad = {
-		In = function(Progress)
-			return Progress * Progress
-		end,
-		Out = function(Progress)
-			Progress = 1 - Progress
-			return 1 - Progress * Progress
-		end,
-	},
-	Cubic = {
-		In = function(Progress)
-			return Progress * Progress * Progress
-		end,
-		Out = function(Progress)
-			Progress = 1 - Progress
-			return 1 - Progress * Progress * Progress
-		end,
-	},
-	Quart = {
-		In = function(Progress)
-			Progress *= Progress
-			return Progress * Progress
-		end,
-		Out = function(Progress)
-			Progress = 1 - Progress
-			Progress *= Progress
-			return 1 - Progress * Progress
-		end,
-	},
-	Quint = {
-		In = function(Progress)
-			local SquaredTime = Progress * Progress
-			return SquaredTime * SquaredTime * Progress
-		end,
-		Out = function(Progress)
-			Progress = 1 - Progress
-			local SquaredTime = Progress * Progress
-			return 1 - SquaredTime * SquaredTime * Progress
-		end,
-	},
-	Exponential = {
-		In = function(Progress)
-			return if Progress == 0 then 0 else 2 ^ (10 * Progress - 10)
-		end,
-		Out = function(Progress)
-			return if Progress == 1 then 1 else 1 - 2 ^ (-10 * Progress)
-		end,
-	},
-	Circular = {
-		In = function(Progress)
-			return 1 - Sqrt(1 - Progress * Progress)
-		end,
-		Out = function(Progress)
-			Progress = 1 - Progress
-			return Sqrt(1 - Progress * Progress)
-		end,
-	},
-	Back = {
-		In = function(Progress)
-			return Progress * Progress * ((BackOvershoot + 1) * Progress - BackOvershoot)
-		end,
-		Out = function(Progress)
-			Progress -= 1
-			return 1 + Progress * Progress * ((BackOvershoot + 1) * Progress + BackOvershoot)
-		end,
-	},
-	Elastic = {
-		In = function(Progress)
-			if Progress == 0 or Progress == 1 then
-				return Progress
-			end
-			Progress = 1 - Progress
-			return 2 ^ (-10 * Progress) * CosineOfAngle(6.5 * Pi * Progress)
-		end,
-		Out = function(Progress)
-			if Progress == 0 or Progress == 1 then
-				return Progress
-			end
-			return 1 - 2 ^ (-10 * Progress) * CosineOfAngle(6.5 * Pi * Progress)
-		end,
-	},
-	Bounce = {
-		In = function(Progress)
-			return 1 - BounceOut(1 - Progress)
-		end,
-		Out = BounceOut,
-	},
-}
-
-const function CreateInOutCurve(EaseIn : Curve, EaseOut : Curve) : Curve
-	return function(Progress)
-		return if Progress < 0.5
-			then EaseIn(2 * Progress) / 2
-			else (1 + EaseOut(2 * Progress - 1)) / 2
-	end
-end
-
-local Styles : { [any] : { [any] : Curve } } = {}
-for EasingName, SetMotionValue in Curves do
-	local ByDirection : { [any] : Curve } = {
-		In = SetMotionValue.In,
-		Out = SetMotionValue.Out,
-		InOut = SetMotionValue.InOut or CreateInOutCurve(SetMotionValue.In, SetMotionValue.Out),
-	}
-	if Enum then
-		for _, Direction in { "In", "Out", "InOut" } do
-			ByDirection[(Enum.EasingDirection :: any)[Direction]] = ByDirection[Direction]
-		end
-		Styles[(Enum.EasingStyle :: any)[EasingName]] = ByDirection
-	end
-	Styles[EasingName] = ByDirection
-end
-
-const function ItemKey(Item : any) : any
-	return if type(Item) == "string" then Item else Item.Name
-end
-
-local Easing = {}
-
-function Easing.Curve(Style : any, Direction : any) : Curve
-	local ByDirection = Styles[Style] or Styles[ItemKey(Style)]
-	if ByDirection == nil then
-		error(`Unknown EasingStyle {tostring(Style)}`, 2)
-	end
-	local EasingCurve = ByDirection[Direction] or ByDirection[ItemKey(Direction)]
-	if EasingCurve == nil then
-		error(`Unknown EasingDirection {tostring(Direction)}`, 2)
-	end
-	return EasingCurve
-end
-
-function Easing.Get(Alpha : number, Style : any, Direction : any) : number
-	return Easing.Curve(Style, Direction)(math.clamp(Alpha, 0, 1))
-end
-
-table.freeze(Easing)
-
-local MotionEngine = { Now = 0 }
-local LastClock = ReadClock()
-
-const TweenKind = 1
-const SpringKind = 2
-const MotionTolerance = 1e-4
-const TweenTimeTolerance = 1e-9
-
-MotionEngine.TweenKind = TweenKind
-MotionEngine.SpringKind = SpringKind
-
-export type Motion = {
-	Kind : number,
-	Count : number,
-	Node : Graph.Node<any>,
-	ValueTypeName : string,
-	Unpack : ({ number }) -> any,
-	Target : { number },
-	Value : { number },
-}
-
-export type EngineSpring = Motion & {
-	Velocity : { number },
-	Frequency : number,
-	Damping : number,
-}
-
-export type Tween = Motion & {
-	Information : TweenInfo,
-	Ease : Curve,
-	StartTime : number,
-	RepeatsLeft : number,
-	Reversing : boolean,
-	Start : { number },
-}
-
-local ActiveSprings : { [Motion] : any } = {}
-local ActiveTweens : { [Motion] : any } = {}
-
-function MotionEngine.NewSpring(Count : number, TypeString : string, Record : any) : EngineSpring
-	return {
-		Kind = SpringKind,
-		Count = Count,
-		Node = Record,
-		ValueTypeName = TypeString,
-		Unpack = DataTypes.Unpacker(TypeString) :: any,
-		Target = table.create(Count, 0),
-		Value = table.create(Count, 0),
-		Velocity = table.create(Count, 0),
-		Frequency = nil :: any,
-		Damping = nil :: any,
-	}
-end
-
-function MotionEngine.NewTween(Count : number, TypeString : string, Record : any) : Tween
-	return {
-		Kind = TweenKind,
-		Count = Count,
-		Node = Record,
-		ValueTypeName = TypeString,
-		Unpack = DataTypes.Unpacker(TypeString) :: any,
-		Start = table.create(Count, 0),
-		Target = table.create(Count, 0),
-		Value = table.create(Count, 0),
-		Information = nil :: any,
-		Ease = nil :: any,
-		StartTime = nil :: any,
-		RepeatsLeft = nil :: any,
-		Reversing = nil :: any,
-	}
-end
-
-function MotionEngine.Destroy(MotionRecord : EngineSpring | Tween)
-	ActiveSprings[MotionRecord] = nil
-	ActiveTweens[MotionRecord] = nil
-	table.clear(MotionRecord)
-end
-
-function MotionEngine.IsActive(MotionRecord : EngineSpring | Tween) : boolean
-	return ActiveSprings[MotionRecord] ~= nil or ActiveTweens[MotionRecord] ~= nil
-end
-
-function MotionEngine.SetupSpring(SpringRecord : EngineSpring, Frequency : number?, Damping : number?)
-	SpringRecord.Frequency = math.max(Frequency or 1, MotionTolerance)
-	SpringRecord.Damping = math.max(Damping or 1, MotionTolerance)
-	ActiveSprings[SpringRecord] = SpringRecord.Node
-end
-
-MotionEngine.DefaultTweenInfo =
-	TweenInfo.new(0.3, Enum.EasingStyle.Cubic, Enum.EasingDirection.InOut)
-
-function MotionEngine.SetupTween(TweenRecord : Tween, TweenInformation : TweenInfo?)
-	local Information = TweenInformation or MotionEngine.DefaultTweenInfo
-	TweenRecord.Information = Information
-	TweenRecord.Ease = Easing.Curve(Information.EasingStyle, Information.EasingDirection)
-	TweenRecord.StartTime = MotionEngine.Now + Information.DelayTime
-	TweenRecord.RepeatsLeft = Information.RepeatCount
-	TweenRecord.Reversing = false
-	local Start = TweenRecord.Start
-	for Index, Value in TweenRecord.Value do
-		Start[Index] = Value
-	end
-	ActiveTweens[TweenRecord] = TweenRecord.Node
-end
-
-function MotionEngine.Snap(MotionRecord : EngineSpring | Tween, Components : { number })
-	local Target, AnimatedValue = MotionRecord.Target, MotionRecord.Value
-	table.clear(Target)
-	table.clear(AnimatedValue)
-	for Index, Value in Components do
-		Target[Index] = Value
-		AnimatedValue[Index] = Value
-	end
-	if MotionRecord.Kind == TweenKind then
-		local Start = (MotionRecord :: Tween).Start
-		table.clear(Start)
-		for Index, Value in Components do
-			Start[Index] = Value
-		end
-	else
-		local VelocityComponents = (MotionRecord :: EngineSpring).Velocity
-		table.clear(VelocityComponents)
-		for Index = 1, #Components do
-			VelocityComponents[Index] = 0
-		end
-	end
-	MotionRecord.Count = #Components
-	ActiveSprings[MotionRecord] = nil
-	ActiveTweens[MotionRecord] = nil
-end
-
-function MotionEngine.SetTarget(MotionRecord : EngineSpring | Tween, Components : { number })
-	if #Components ~= MotionRecord.Count then
-		MotionEngine.Snap(MotionRecord, Components)
+const function PackCFrameVelocity(TLocal: { number }, V: CFrame, Cur: { number })
+	table.clear(TLocal)
+	const Axis, Angle = V:ToAxisAngle()
+	TLocal[1], TLocal[2], TLocal[3] = V.X, V.Y, V.Z
+	if Angle < 1e-6 then
+		TLocal[4], TLocal[5], TLocal[6], TLocal[7] = 0, 0, 0, 0
 		return
 	end
-	local Target = MotionRecord.Target
-	local Changed = false
-	for Index, Value in Components do
-		if Target[Index] ~= Value then
-			Changed = true
-			Target[Index] = Value
-		end
-	end
-	if MotionRecord.Kind == TweenKind then
-		if not Changed then
-			return
-		end
-		local TweenRecord = MotionRecord :: Tween
-		local WasActive = ActiveTweens[TweenRecord] ~= nil
-		for Index, Value in TweenRecord.Value do
-			TweenRecord.Start[Index] = Value
-		end
-		TweenRecord.StartTime = MotionEngine.Now + (if WasActive then 0 else TweenRecord.Information.DelayTime)
-		TweenRecord.RepeatsLeft = TweenRecord.Information.RepeatCount
-		TweenRecord.Reversing = false
-		ActiveTweens[TweenRecord] = TweenRecord.Node
-	elseif Changed or ActiveSprings[MotionRecord] ~= nil then
-		ActiveSprings[MotionRecord] = MotionRecord.Node
-	end
+	const Ox, Oy, Oz, Qx, Qy, Qz, Qw = Axis.X * Angle, Axis.Y * Angle, Axis.Z * Angle, Cur[4], Cur[5], Cur[6], Cur[7]
+	TLocal[4], TLocal[5], TLocal[6], TLocal[7] =
+		0.5 * (Ox * Qw + Oy * Qz - Oz * Qy),
+		0.5 * (-Ox * Qz + Oy * Qw + Oz * Qx),
+		0.5 * (Ox * Qy - Oy * Qx + Oz * Qw),
+		0.5 * (-Ox * Qx - Oy * Qy - Oz * Qz)
 end
-
-function MotionEngine.AddVelocity(SpringRecord : EngineSpring, Components : { number })
-	local VelocityComponents = SpringRecord.Velocity
-	for Index = 1, math.min(#Components, SpringRecord.Count) do
-		VelocityComponents[Index] += Components[Index]
-	end
-	ActiveSprings[SpringRecord] = SpringRecord.Node
-end
-
-function MotionEngine.SetVelocity(SpringRecord : EngineSpring, Components : { number })
-	local VelocityComponents = SpringRecord.Velocity
-	for Index = 1, math.min(#Components, SpringRecord.Count) do
-		VelocityComponents[Index] = Components[Index]
-	end
-	ActiveSprings[SpringRecord] = SpringRecord.Node
-end
-
-const function StepSpring(MotionRecord : EngineSpring, DeltaTime : number)
-	local Frequency, DampingRatio = MotionRecord.Frequency, MotionRecord.Damping
-	local AngularFrequency = math.tau * Frequency
-	local IsSleeping = true
-	local Target, AnimatedValue, CurrentVelocities =
-		MotionRecord.Target, MotionRecord.Value, MotionRecord.Velocity
-
-	if DampingRatio == 1 then
-		local ExponentialTerm = math.exp(-AngularFrequency * DeltaTime)
-		for ComponentValue, Position in AnimatedValue do
-			local TargetComponent, CurrentVelocity =
-				Target[ComponentValue], CurrentVelocities[ComponentValue]
-			local FirstSolutionCoefficient = Position - TargetComponent
-			if
-				math.abs(FirstSolutionCoefficient) > MotionTolerance
-				or math.abs(CurrentVelocity) > MotionTolerance
-			then
-				IsSleeping = false
-				local SecondSolutionCoefficient = CurrentVelocity
-					+ AngularFrequency * FirstSolutionCoefficient
-				local PositionTerm = FirstSolutionCoefficient
-					+ SecondSolutionCoefficient * DeltaTime
-				AnimatedValue[ComponentValue] = TargetComponent + PositionTerm * ExponentialTerm
-				CurrentVelocities[ComponentValue] = (
-					SecondSolutionCoefficient - AngularFrequency * PositionTerm
-				) * ExponentialTerm
-			end
-		end
-	elseif DampingRatio < 1 then
-		local DampedAngularFrequency = AngularFrequency * math.sqrt(1 - DampingRatio * DampingRatio)
-		local DampingRate = AngularFrequency * DampingRatio
-		local ExponentialTerm = math.exp(-DampingRate * DeltaTime)
-		local Phase = DampedAngularFrequency * DeltaTime
-		local CosineTerm, SineTerm = math.cos(Phase), math.sin(Phase)
-		for ComponentValue, Position in AnimatedValue do
-			local TargetComponent, CurrentVelocity =
-				Target[ComponentValue], CurrentVelocities[ComponentValue]
-			local FirstSolutionCoefficient = Position - TargetComponent
-			if
-				math.abs(FirstSolutionCoefficient) > MotionTolerance
-				or math.abs(CurrentVelocity) > MotionTolerance
-			then
-				IsSleeping = false
-				local SecondSolutionCoefficient = (
-					CurrentVelocity + DampingRate * FirstSolutionCoefficient
-				) / DampedAngularFrequency
-				AnimatedValue[ComponentValue] = TargetComponent
-					+ ExponentialTerm
-						* (FirstSolutionCoefficient * CosineTerm + SecondSolutionCoefficient * SineTerm)
-				CurrentVelocities[ComponentValue] = ExponentialTerm
-					* (
-						CurrentVelocity * CosineTerm
-						- (
-								FirstSolutionCoefficient * DampedAngularFrequency
-								+ SecondSolutionCoefficient * DampingRate
-							)
-							* SineTerm
-					)
-			end
-		end
-	else
-		local DampedAngularFrequency = AngularFrequency * math.sqrt(DampingRatio * DampingRatio - 1)
-		local NegativeDampingRate = -AngularFrequency * DampingRatio
-		local FirstCharacteristicRoot, SecondCharacteristicRoot =
-			NegativeDampingRate + DampedAngularFrequency,
-			NegativeDampingRate - DampedAngularFrequency
-		local CharacteristicRootDifference = SecondCharacteristicRoot - FirstCharacteristicRoot
-		local FirstExponential, SecondExponential =
-			math.exp(FirstCharacteristicRoot * DeltaTime),
-			math.exp(SecondCharacteristicRoot * DeltaTime)
-		for ComponentValue, Position in AnimatedValue do
-			local TargetComponent, CurrentVelocity =
-				Target[ComponentValue], CurrentVelocities[ComponentValue]
-			local Displacement = Position - TargetComponent
-			if
-				math.abs(Displacement) > MotionTolerance
-				or math.abs(CurrentVelocity) > MotionTolerance
-			then
-				IsSleeping = false
-				local SecondSolutionCoefficient = (
-					CurrentVelocity - FirstCharacteristicRoot * Displacement
-				) / CharacteristicRootDifference
-				local FirstSolutionCoefficient = Displacement - SecondSolutionCoefficient
-				AnimatedValue[ComponentValue] = TargetComponent
-					+ FirstSolutionCoefficient * FirstExponential
-					+ SecondSolutionCoefficient * SecondExponential
-				CurrentVelocities[ComponentValue] = FirstSolutionCoefficient
-						* FirstCharacteristicRoot
-						* FirstExponential
-					+ SecondSolutionCoefficient * SecondCharacteristicRoot * SecondExponential
-			end
-		end
-	end
-
-	if IsSleeping then
-		for ComponentValue, TargetComponent in Target do
-			AnimatedValue[ComponentValue] = TargetComponent
-			CurrentVelocities[ComponentValue] = 0
-		end
-		ActiveSprings[MotionRecord] = nil
-	end
-end
-
-const function StepTween(TweenRecord : Tween, CurrentTime : number)
-	local Elapsed = CurrentTime - TweenRecord.StartTime
-	if Elapsed < -TweenTimeTolerance then
-		return
-	end
-	local AnimationInformation = TweenRecord.Information
-	local Duration = AnimationInformation.Time
-	local CompletionTolerance = math.min(TweenTimeTolerance, Duration * 1e-6)
-	local Alpha = if Duration > 0 then Elapsed / Duration else 1
-
-	while Alpha >= 1 or (Duration > 0 and Elapsed >= Duration - CompletionTolerance) do
-		if AnimationInformation.Reverses and not TweenRecord.Reversing then
-			TweenRecord.Reversing = true
-		elseif TweenRecord.RepeatsLeft ~= 0 then
-			if TweenRecord.RepeatsLeft > 0 then
-				TweenRecord.RepeatsLeft -= 1
-			end
-			TweenRecord.Reversing = false
-		else
-			ActiveTweens[TweenRecord] = nil
-			local AnimatedValue = TweenRecord.Value
-			for Index, Value in
-				(if TweenRecord.Reversing then TweenRecord.Start else TweenRecord.Target)
-			do
-				AnimatedValue[Index] = Value
-			end
-			return
-		end
-		TweenRecord.StartTime += Duration
-		if Duration <= 0 then
-			Alpha = 1
-			break
-		end
-		Elapsed = CurrentTime - TweenRecord.StartTime
-		Alpha = Elapsed / Duration
-	end
-
-	Alpha = TweenRecord.Ease(math.clamp(Alpha, 0, 1))
-	if TweenRecord.Reversing then
-		Alpha = 1 - Alpha
-	end
-	local AnimatedValue, Target = TweenRecord.Value, TweenRecord.Target
-	for Index, Start in TweenRecord.Start do
-		AnimatedValue[Index] = Start + (Target[Index] - Start) * Alpha
-	end
-end
-
-local Stepping : { any } = {}
-
-const function StepActive(
-	ActiveMap : { [Motion] : any },
-	StepCallback : (any, number) -> (),
-	StepArgument : number
-)
-	if next(ActiveMap) == nil then
-		return
-	end
-	local Count = 0
-	for MotionRecord in ActiveMap do
-		Count += 1
-		Stepping[Count] = MotionRecord
-	end
+const function UnpackSeq(TLocal: { number }, Stride: number, IsColor: boolean): any
+	const Count = #TLocal // Stride
+	table.clear(SeqScratch)
+	local Previous = 0
 	for Index = 1, Count do
-		local MotionRecord = Stepping[Index]
-		Stepping[Index] = nil
-		local Record = ActiveMap[MotionRecord]
-		if Record ~= nil then
-			StepCallback(MotionRecord, StepArgument)
-			SetNodeValue(Record, MotionRecord.Unpack(MotionRecord.Value))
+		const BLocal = (Index - 1) * Stride
+		Previous = if Index == 1 then 0 elseif Index == Count then 1 else Math_clamp(TLocal[BLocal + 1], Previous, 1)
+		SeqScratch[Index] = if IsColor
+			then (Compat.ColorSequenceKeypoint :: any).new(Previous, Oklab_toRGB(TLocal[BLocal + 2], TLocal[BLocal + 3], TLocal[BLocal + 4], true))
+			else (Compat.NumberSequenceKeypoint :: any).new(Previous, TLocal[BLocal + 2], Math_max(TLocal[BLocal + 3], 0))
+	end
+	const Result = if IsColor
+		then (Compat.ColorSequence :: any).new(SeqScratch)
+		else (Compat.NumberSequence :: any).new(SeqScratch)
+	table.clear(SeqScratch)
+	return Result
+end
+const function Pack(TLocal: { number }, V: any, Ts: string): { number }
+	table.clear(TLocal)
+	if Ts == "number" then
+		TLocal[1] = V
+	elseif Ts == "UDim2" then
+		TLocal[1], TLocal[2], TLocal[3], TLocal[4] = V.X.Scale, V.X.Offset, V.Y.Scale, V.Y.Offset
+	elseif Ts == "Color3" then
+		TLocal[1], TLocal[2], TLocal[3] = RgbToOklab(V)
+	elseif Ts == "Vector2" then
+		TLocal[1], TLocal[2] = V.X, V.Y
+	elseif Ts == "Vector3" then
+		TLocal[1], TLocal[2], TLocal[3] = V.X, V.Y, V.Z
+	elseif Ts == "vector" then
+		TLocal[1], TLocal[2], TLocal[3] = V.x, V.y, V.z
+	elseif Ts == "UDim" then
+		TLocal[1], TLocal[2] = V.Scale, V.Offset
+	elseif Ts == "CFrame" then
+		const Axis, Angle = V:ToAxisAngle()
+		const S = if Angle < 1e-6 then 0 else Sin(Angle * 0.5)
+		TLocal[1], TLocal[2], TLocal[3], TLocal[4], TLocal[5], TLocal[6], TLocal[7] =
+			V.X, V.Y, V.Z, Axis.X * S, Axis.Y * S, Axis.Z * S, if Angle < 1e-6 then 1 else Cos(Angle * 0.5)
+	elseif Ts == "Rect" then
+		TLocal[1], TLocal[2], TLocal[3], TLocal[4] = V.Min.X, V.Min.Y, V.Max.X, V.Max.Y
+	elseif Ts == "NumberRange" then
+		TLocal[1], TLocal[2] = V.Min, V.Max
+	elseif Ts == "ColorSequence" then
+		for Index, Key in V.Keypoints do
+			const BLocal = (Index - 1) * 4
+			TLocal[BLocal + 1], TLocal[BLocal + 2], TLocal[BLocal + 3], TLocal[BLocal + 4] = Key.Time, RgbToOklab(Key.Value)
+		end
+	elseif Ts == "ColorSequenceKeypoint" then
+		TLocal[1], TLocal[2], TLocal[3], TLocal[4] = V.Time, RgbToOklab(V.Value)
+	elseif Ts == "NumberSequence" then
+		for Index, Key in V.Keypoints do
+			const BLocal = (Index - 1) * 3
+			TLocal[BLocal + 1], TLocal[BLocal + 2], TLocal[BLocal + 3] = Key.Time, Key.Value, Key.Envelope
+		end
+	elseif Ts == "NumberSequenceKeypoint" then
+		TLocal[1], TLocal[2], TLocal[3] = V.Time, V.Value, V.Envelope
+	end
+	return TLocal
+end
+const function UnpackTyped(Ts: string, TLocal: { number }, M: Motion?): any
+	if Ts == "number" then
+		return TLocal[1]
+	elseif Ts == "UDim2" then
+		return UDim2_new(TLocal[1], Round(TLocal[2]), TLocal[3], Round(TLocal[4]))
+	elseif Ts == "Color3" then
+		return Oklab_toRGB(TLocal[1], TLocal[2], TLocal[3], not (M ~= nil and M.Hdr == true))
+	elseif Ts == "Vector2" then
+		return Vector2_new(TLocal[1], TLocal[2])
+	elseif Ts == "Vector3" then
+		return Vector3_new(TLocal[1], TLocal[2], TLocal[3])
+	elseif Ts == "vector" then
+		return vector.create(TLocal[1], TLocal[2], TLocal[3])
+	elseif Ts == "UDim" then
+		return UDim_new(TLocal[1], Round(TLocal[2]))
+	elseif Ts == "CFrame" then
+		const Qx, Qy, Qz, Qw = TLocal[4], TLocal[5], TLocal[6], TLocal[7]
+		const Length, CfNew: any = Sqrt(Qx * Qx + Qy * Qy + Qz * Qz + Qw * Qw), (Compat.CFrame :: any).new
+		return if Length < 1e-6
+			then CfNew(TLocal[1], TLocal[2], TLocal[3])
+			else CfNew(TLocal[1], TLocal[2], TLocal[3], Qx / Length, Qy / Length, Qz / Length, Qw / Length)
+	elseif Ts == "Rect" then
+		return (Compat.Rect :: any).new(TLocal[1], TLocal[2], TLocal[3], TLocal[4])
+	elseif Ts == "NumberRange" then
+		return (Compat.NumberRange :: any).new(TLocal[1], Math_max(TLocal[1], TLocal[2]))
+	elseif Ts == "ColorSequence" then
+		return UnpackSeq(TLocal, 4, true)
+	elseif Ts == "ColorSequenceKeypoint" then
+		return (Compat.ColorSequenceKeypoint :: any).new(Math_clamp(TLocal[1], 0, 1), Oklab_toRGB(TLocal[2], TLocal[3], TLocal[4], true))
+	elseif Ts == "NumberSequence" then
+		return UnpackSeq(TLocal, 3, false)
+	end
+	return (Compat.NumberSequenceKeypoint :: any).new(Math_clamp(TLocal[1], 0, 1), TLocal[2], Math_max(TLocal[3], 0))
+end
+
+const Unpackers: { [string]: ({ number }, Motion?) -> any } = {}
+const function GetUnpacker(Ts: string): ({ number }, Motion?) -> any
+	local Callback = Unpackers[Ts]
+	if Callback == nil then
+		Callback = function(TLocal: { number }, M: Motion?): any
+			return UnpackTyped(Ts, TLocal, M)
+		end
+		Unpackers[Ts] = Callback
+	end
+	return Callback
+end
+const UnpackNumber = GetUnpacker("number")
+const BACK = 1.70158
+const function BounceOut(TLocal: number): number
+	const D = if TLocal < 1 / 2.75
+		then 0
+		elseif TLocal < 2 / 2.75 then 1.5 / 2.75
+		elseif TLocal < 2.5 / 2.75 then 2.25 / 2.75
+		else 2.625 / 2.75
+	const O = if TLocal < 1 / 2.75 then 0 elseif TLocal < 2 / 2.75 then 0.75 elseif TLocal < 2.5 / 2.75 then 0.9375 else 0.984375
+	const U = TLocal - D
+	return 7.5625 * U * U + O
+end
+@native
+const function EvalEaseIn(Id: number, TLocal: number): number
+	if Id == 1 then
+		return TLocal
+	elseif Id == 4 then
+		return TLocal * TLocal * TLocal
+	elseif Id == 3 then
+		return TLocal * TLocal
+	elseif Id == 2 then
+		return 1 - Cos(TLocal * Pi * 0.5)
+	elseif Id == 5 then
+		const T2 = TLocal * TLocal
+		return T2 * T2
+	elseif Id == 6 then
+		const T2 = TLocal * TLocal
+		return T2 * T2 * TLocal
+	elseif Id == 7 then
+		return if TLocal == 0 then 0 else 2 ^ (10 * TLocal - 10)
+	elseif Id == 8 then
+		return 1 - Sqrt(1 - TLocal * TLocal)
+	elseif Id == 9 then
+		return TLocal * TLocal * ((BACK + 1) * TLocal - BACK)
+	elseif Id == 10 then
+		return 1 - BounceOut(1 - TLocal)
+	end
+	return if TLocal == 0 or TLocal == 1 then TLocal else 2 ^ (-10 * (1 - TLocal)) * Cos(6.5 * Pi * (1 - TLocal))
+end
+const Styles: { [any]: { [any]: Curve } } = {}
+const EasingDirectionLocal: any, EasingStyleLocal: any =
+	if Enum then Enum.EasingDirection else nil, if Enum then Enum.EasingStyle else nil
+for Id, NameLocal in
+	{ "Linear", "Sine", "Quad", "Cubic", "Quart", "Quint", "Exponential", "Circular", "Back", "Bounce", "Elastic" }
+do
+	const EaseIn: Curve = function(TLocal)
+		return EvalEaseIn(Id, TLocal)
+	end
+	const EaseOut: Curve = if Id == 1
+		then EaseIn
+		elseif Id == 10 then BounceOut
+		else function(TLocal)
+			return 1 - EvalEaseIn(Id, 1 - TLocal)
+		end
+	const EaseInOut: Curve = if Id == 1
+		then EaseIn
+		else function(TLocal)
+			return if TLocal < 0.5 then EvalEaseIn(Id, 2 * TLocal) * 0.5 else (1 + EaseOut(2 * TLocal - 1)) * 0.5
+		end
+	const ByDir: { [any]: Curve } = { In = EaseIn, Out = EaseOut, InOut = EaseInOut }
+	if EasingDirectionLocal then
+		ByDir[EasingDirectionLocal.In], ByDir[EasingDirectionLocal.Out], ByDir[EasingDirectionLocal.InOut], Styles[EasingStyleLocal[NameLocal]] =
+			EaseIn, EaseOut, EaseInOut, ByDir
+	end
+	Styles[NameLocal] = ByDir
+end
+const function GetName(XLocal: any): any
+	return XLocal.Name
+end
+const function ItemKey(Item: any): any
+	const TLocal = type(Item)
+	if TLocal == "userdata" or TLocal == "table" then
+		const Succeeded, Count = pcall(GetName, Item)
+		return if Succeeded then Count else nil
+	end
+	return if TLocal == "string" then Item else nil
+end
+const function ResolveCurve(Style: any, Direction: any): Curve
+	const ByDir = Styles[Style] or Styles[ItemKey(Style)]
+	if ByDir == nil then
+		error(`Unknown EasingStyle {tostring(Style)}`, 3)
+	end
+	const CurveLocal = ByDir[Direction] or ByDir[ItemKey(Direction)]
+	if CurveLocal == nil then
+		error(`Unknown EasingDirection {tostring(Direction)}`, 3)
+	end
+	return CurveLocal
+end
+--- @ignore
+const Easing = table.freeze({
+	Curve = ResolveCurve,
+	Get = function(Alpha: number, Style: any, Direction: any): number
+		return ResolveCurve(Style, Direction)(Math_clamp(Alpha, 0, 1))
+	end,
+})
+
+const TYPE_TWEEN, TYPE_SPRING, EPSILON, TIME_EPSILON = 1, 2, 1e-4, 1e-9
+const ActiveSprings: { EngineSpring }, SpNode: { any }, SpVal: { { number } }, SpTar: { { number } }, SpVel: { { number } } =
+	{}, {}, {}, {}, {}
+const SpFreq: { number }, SpDamp: { number }, SpKind: { number }, SpCnt: { number } = {}, {}, {}, {}
+const ActiveSpringIdx: { [EngineSpring]: number }, ActiveTweens: { EngineTween }, TwNode: { any }, ActiveTweenIdx: { [EngineTween]: number } =
+	{}, {}, {}, {}
+const SnapBuf, TempArray = { 0, 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0 }
+local ActiveSpringN, LastClock: number?, WakeHook: (() -> ())?, RmWatcher: Graph.Node<any>? = 0, nil, nil, nil
+local SnapAllReducedMotion: () -> ()
+
+const function CopyArr(Destination: { number }, Source: { number }, Count: number)
+	table.clear(Destination)
+	table.move(Source, 1, Count, 1, Destination)
+end
+const function IsReducedMotion(Override: boolean?): boolean
+	return if Override ~= nil then Override else (Flags.ReducedMotion and Responsive.ReducedMotion:Peek() == true)
+end
+const function ReleaseRmWatcherIfIdle()
+	if RmWatcher ~= nil and ActiveSpringN == 0 and #ActiveTweens == 0 then
+		const W = RmWatcher
+		RmWatcher = nil
+		W:Destroy()
+	end
+end
+const function SanitizeNum(V: any, MinVal: number, Fb: number): number
+	return if type(V) == "number" and V == V and Math_abs(V) ~= math.huge then Math_max(V, MinVal) else Fb
+end
+const function OnActivate(First: boolean)
+	if not First then
+		return
+	end
+	RmWatcher = RmWatcher
+		or Isolate(Effect, function()
+			if Responsive.ReducedMotion() and Flags.ReducedMotion then
+				SnapAllReducedMotion()
+			end
+		end)
+	if WakeHook ~= nil then
+		WakeHook()
+	end
+end
+const function ActivateSpring(S: EngineSpring, NodeLocal: any?)
+	const Existing = ActiveSpringIdx[S]
+	if Existing ~= nil then
+		SpFreq[Existing], SpDamp[Existing], SpCnt[Existing] = S.Frequency, S.Damping, S.Count
+		if NodeLocal ~= nil then
+			SpNode[Existing] = NodeLocal
+		end
+		return
+	end
+	ActiveSpringN += 1
+	const Index = ActiveSpringN
+	ActiveSprings[Index], ActiveSpringIdx[S], SpNode[Index], SpVal[Index], SpTar[Index], SpVel[Index], SpFreq[Index], SpDamp[Index], SpKind[Index], SpCnt[Index] =
+		S, Index, if NodeLocal ~= nil then NodeLocal else S.Node, S.Value, S.Target, S.Vel, S.Frequency, S.Damping, S.Kind, S.Count
+	OnActivate(ActiveSpringN == 1 and #ActiveTweens == 0)
+end
+const function DeactivateSpring(S: EngineSpring)
+	const Idx = ActiveSpringIdx[S]
+	if Idx == nil then
+		return
+	end
+	const Count = ActiveSpringN
+	ActiveSpringN = Count - 1
+	if Idx < Count then
+		const Last = ActiveSprings[Count]
+		ActiveSprings[Idx], ActiveSpringIdx[Last] = Last, Idx
+		SpNode[Idx], SpVal[Idx], SpTar[Idx], SpVel[Idx], SpFreq[Idx], SpDamp[Idx], SpKind[Idx], SpCnt[Idx] =
+			SpNode[Count], SpVal[Count], SpTar[Count], SpVel[Count], SpFreq[Count], SpDamp[Count], SpKind[Count], SpCnt[Count]
+	end
+	ActiveSprings[Count], SpNode[Count], SpVal[Count], SpTar[Count], SpVel[Count], ActiveSpringIdx[S] =
+		nil :: any, nil, nil :: any, nil :: any, nil :: any, nil
+	ReleaseRmWatcherIfIdle()
+end
+const function ActivateTween(Tw: EngineTween, NodeLocal: any?)
+	const Existing = ActiveTweenIdx[Tw]
+	if Existing ~= nil then
+		if NodeLocal ~= nil then
+			TwNode[Existing] = NodeLocal
+		end
+		return
+	end
+	const Idx = #ActiveTweens + 1
+	ActiveTweens[Idx], TwNode[Idx], ActiveTweenIdx[Tw] = Tw, if NodeLocal ~= nil then NodeLocal else Tw.Node, Idx
+	OnActivate(Idx == 1 and ActiveSpringN == 0)
+end
+const function DeactivateTween(Tw: EngineTween)
+	const Idx = ActiveTweenIdx[Tw]
+	if Idx == nil then
+		return
+	end
+	const Count = #ActiveTweens
+	if Idx < Count then
+		const Last = ActiveTweens[Count]
+		ActiveTweens[Idx], TwNode[Idx], ActiveTweenIdx[Last] = Last, TwNode[Count], Idx
+	end
+	ActiveTweens[Count], TwNode[Count], ActiveTweenIdx[Tw] = nil :: any, nil, nil
+	ReleaseRmWatcherIfIdle()
+end
+
+const DEFAULT_TWEEN_INFO: any = if TweenInfo ~= nil and Enum ~= nil
+	then TweenInfo.new(0.3, Enum.EasingStyle.Cubic, Enum.EasingDirection.InOut)
+	else table.freeze({
+		Time = 0.3,
+		EasingStyle = "Cubic",
+		EasingDirection = "InOut",
+		RepeatCount = 0,
+		Reverses = false,
+		DelayTime = 0,
+	})
+const TI_KEYS = { "Time", "EasingStyle", "EasingDirection", "RepeatCount", "Reverses", "DelayTime", "reducedMotion" }
+const function SameTweenInfo(ALocal: any, BLocal: any): boolean
+	if ALocal == BLocal then
+		return true
+	end
+	for _, Key in TI_KEYS do
+		if ALocal[Key] ~= BLocal[Key] then
+			return false
+		end
+	end
+	return true
+end
+const function SetMotionVelocity(Sp: EngineSpring, Arr: { number }, Add: boolean, NodeLocal: any?)
+	if #Arr ~= Sp.Count then
+		return
+	end
+	const Vel = Sp.Vel
+	for Index = 1, Sp.Count do
+		Vel[Index] = if Add then Vel[Index] + Arr[Index] else Arr[Index]
+	end
+	ActivateSpring(Sp, NodeLocal)
+end
+--- @ignore
+const Engine: any = {
+	Now = 0,
+	DEFAULT_TWEEN_INFO = DEFAULT_TWEEN_INFO,
+	IsActive = function(M: Motion): boolean
+		return ActiveSpringIdx[M] ~= nil or ActiveTweenIdx[M] ~= nil
+	end,
+	HasActive = function(): boolean
+		return ActiveSpringN > 0 or #ActiveTweens > 0
+	end,
+	SetWake = function(Callback: (() -> ())?)
+		WakeHook = Callback
+	end,
+	Destroy = function(M: Motion)
+		DeactivateSpring(M)
+		DeactivateTween(M)
+		table.clear(M)
+	end,
+}
+const function NewBase(KindType: number, CountLocal: number, Ts: string, NodeLocal: any): Motion
+	return {
+		Type = KindType,
+		Kind = TYPE_KIND[Ts] or KIND_OTHER,
+		Count = CountLocal,
+		Node = NodeLocal,
+		TypeString = Ts,
+		Unpack = GetUnpacker(Ts),
+		Target = table.create(CountLocal, 0),
+		Value = table.create(CountLocal, 0),
+	}
+end
+const function NormalizeTweenInfo(Info: any): any
+	if Info == nil then
+		return DEFAULT_TWEEN_INFO
+	end
+	const Rc = Info.RepeatCount
+	return {
+		Time = SanitizeNum(Info.Time, 0, DEFAULT_TWEEN_INFO.Time),
+		EasingStyle = Info.EasingStyle or DEFAULT_TWEEN_INFO.EasingStyle,
+		EasingDirection = Info.EasingDirection or DEFAULT_TWEEN_INFO.EasingDirection,
+		RepeatCount = if type(Rc) ~= "number" or Rc ~= Rc then 0 elseif Rc < 0 then -1 else math.floor(Rc),
+		Reverses = Info.Reverses == true,
+		DelayTime = SanitizeNum(Info.DelayTime, 0, 0),
+		ReducedMotion = if type(Info) == "table" then Info.ReducedMotion else nil,
+	}
+end
+function Engine.SetupSpring(S: EngineSpring, Freq: number?, Damp: number?, Activate: boolean?, NodeLocal: any?)
+	S.Frequency, S.Damping = SanitizeNum(Freq, EPSILON, 1), SanitizeNum(Damp, EPSILON, 1)
+	const Idx = ActiveSpringIdx[S]
+	if Idx ~= nil then
+		SpFreq[Idx], SpDamp[Idx] = S.Frequency, S.Damping
+	elseif Activate ~= false then
+		ActivateSpring(S, NodeLocal)
+	end
+end
+function Engine.SetupTween(Tw: EngineTween, TweenInfoLocal: (TweenInfo | TweenConfig)?, Activate: boolean?, NodeLocal: any?)
+	const Info = NormalizeTweenInfo(TweenInfoLocal)
+	const Dly = Math_max(Info.DelayTime, 0)
+	Tw.Info, Tw.Ease, Tw.Elapsed, Tw.StartTime, Tw.RepeatsLeft, Tw.Reversing, Tw.ReducedMotion =
+		Info,
+		ResolveCurve(Info.EasingStyle, Info.EasingDirection),
+		-Dly,
+		Dly,
+		Info.RepeatCount,
+		false,
+		Info.ReducedMotion
+	if Activate ~= false then
+		table.move(Tw.Value, 1, #Tw.Value, 1, Tw.Start)
+		ActivateTween(Tw, NodeLocal)
+	end
+end
+function Engine.NewSpring(
+	CountLocal: number,
+	Ts: string,
+	NodeLocal: any,
+	Freq: number?,
+	Damp: number?,
+	Rm: boolean?
+): EngineSpring
+	const S = NewBase(TYPE_SPRING, CountLocal, Ts, NodeLocal)
+	S.Vel, S.ReducedMotion = table.create(CountLocal, 0), Rm
+	Engine.SetupSpring(S, Freq, Damp, false)
+	return S
+end
+function Engine.NewTween(CountLocal: number, Ts: string, NodeLocal: any, TweenInfoLocal: (TweenInfo | TweenConfig)?): EngineTween
+	const Tw = NewBase(TYPE_TWEEN, CountLocal, Ts, NodeLocal)
+	Tw.Start = table.create(CountLocal, 0)
+	Engine.SetupTween(Tw, TweenInfoLocal, false)
+	return Tw
+end
+function Engine.Snap(M: Motion, Arr: { number })
+	const Count = #Arr
+	CopyArr(M.Target, Arr, Count)
+	CopyArr(M.Value, Arr, Count)
+	M.Q1, M.Q2, M.Q3, M.Q4, M.Count = nil, nil, nil, nil, Count
+	if M.Type == TYPE_TWEEN then
+		CopyArr(M.Start, Arr, Count)
+		M.Reversing, M.RepeatsLeft, M.StartHdr, M.Elapsed = false, 0, M.Hdr, 0
+		DeactivateTween(M)
+	else
+		table.clear(M.Vel)
+		for Index = 1, Count do
+			M.Vel[Index] = 0
+		end
+		DeactivateSpring(M)
+	end
+end
+
+const function SnapMotionToTarget(M: Motion, Arr: { number }?, Force: boolean?, Direct: boolean?, NodeLocal: any?)
+	local Source = Arr
+	if not Direct and M.Type == TYPE_TWEEN and M.Info.Reverses == true then
+		CopyArr(SnapBuf, M.Start, M.Count)
+		if M.Kind == KIND_COLOR3 then
+			M.TargetHdr, M.Hdr = M.StartHdr == true, M.StartHdr == true
+		end
+		Source = SnapBuf
+	else
+		if Source == nil then
+			CopyArr(SnapBuf, M.Target, M.Count)
+			Source = SnapBuf
+		end
+		if M.Kind == KIND_COLOR3 and M.TargetHdr ~= nil then
+			M.Hdr = M.TargetHdr
+		end
+	end
+	Engine.Snap(M, Source :: { number })
+	SetNode(if NodeLocal ~= nil then NodeLocal else M.Node, M.Unpack(M.Value, M), Force)
+end
+function Engine.SetTarget(M: Motion, Arr: { number }, Force: boolean?, NodeLocal: any?)
+	const Count = #Arr
+	if Count ~= M.Count or IsReducedMotion(M.ReducedMotion) then
+		SnapMotionToTarget(M, Arr, Force, Count ~= M.Count, NodeLocal)
+		return
+	elseif M.Kind == KIND_CFRAME then
+		AlignQuat(M.Value, Arr)
+	end
+	const Target = M.Target
+	local Changed = false
+	for Index = 1, Count do
+		if Target[Index] ~= Arr[Index] then
+			Changed, Target[Index] = true, Arr[Index]
+		end
+	end
+	if not Changed and not Force then
+		return
+	elseif M.Type == TYPE_TWEEN then
+		const WasActive = ActiveTweenIdx[M] ~= nil
+		table.move(M.Value, 1, Count, 1, M.Start)
+		if M.Kind == KIND_COLOR3 and (WasActive or M.StartHdr == nil) then
+			M.StartHdr = M.Hdr == true and IsHDRColor3(M.Unpack(M.Start, M))
+		end
+		const Dly = if WasActive then 0 else Math_max(M.Info.DelayTime, 0)
+		M.Elapsed, M.StartTime, M.RepeatsLeft, M.Reversing = -Dly, Dly, M.Info.RepeatCount, false
+		ActivateTween(M, NodeLocal)
+	else
+		ActivateSpring(M, NodeLocal)
+	end
+end
+const function CompleteTween(Tw: EngineTween, ReversesLocal: boolean)
+	DeactivateTween(Tw)
+	const Source = if ReversesLocal then Tw.Start else Tw.Target
+	table.move(Source, 1, #Source, 1, Tw.Value)
+	if ReversesLocal then
+		table.move(Source, 1, #Source, 1, Tw.Target)
+	end
+	if Tw.Kind == KIND_COLOR3 then
+		const H = if ReversesLocal then Tw.StartHdr == true else Tw.TargetHdr == true
+		Tw.StartHdr, Tw.TargetHdr, Tw.Hdr = H, H, H
+	end
+end
+@native
+const function LerpTween(Tw: EngineTween, TLocal: number): boolean
+	const ValueLocal, Target, StartArr = Tw.Value, Tw.Target, Tw.Start
+	for Index = 1, Tw.Count do
+		ValueLocal[Index] = StartArr[Index] + (Target[Index] - StartArr[Index]) * TLocal
+	end
+	return true
+end
+@native
+const function StepTween(Tw: EngineTween, DeltaTime: number): boolean
+	local Elapsed = Tw.Elapsed + DeltaTime
+	Tw.Elapsed = Elapsed
+	if Elapsed ~= Elapsed or Elapsed < -TIME_EPSILON then
+		return false
+	end
+	const TInfo = Tw.Info
+	const Duration, Delay, ReversesLocal = TInfo.Time, Math_max(TInfo.DelayTime, 0), TInfo.Reverses == true
+	const EndSrc = if ReversesLocal then Tw.Start else Tw.Target
+	if not (Elapsed < math.huge) then
+		if Tw.RepeatsLeft >= 0 then
+			CompleteTween(Tw, ReversesLocal)
+		else
+			Tw.Elapsed = 0
+			table.move(EndSrc, 1, #EndSrc, 1, Tw.Value)
+		end
+		return true
+	elseif Duration <= 0 and Delay <= 0 then
+		if Tw.RepeatsLeft >= 0 then
+			CompleteTween(Tw, ReversesLocal)
+			return true
+		end
+		Tw.Elapsed = 0
+		const Alpha = if ReversesLocal and Tw.Reversing then 0 else 1
+		Tw.Reversing = if ReversesLocal then not Tw.Reversing else Tw.Reversing
+		return LerpTween(Tw, Alpha)
+	end
+	local Alpha: number
+	if Duration > 0 and Elapsed < Duration - TIME_EPSILON then
+		Tw.Reversing, Alpha = false, Elapsed / Duration
+	else
+		const CycleActive = if Duration > 0 then Duration * (if ReversesLocal then 2 else 1) else 0
+		const CycleStride = CycleActive + Delay
+		if Tw.RepeatsLeft >= 0 and Elapsed >= Tw.RepeatsLeft * CycleStride + CycleActive - TIME_EPSILON then
+			CompleteTween(Tw, ReversesLocal)
+			return true
+		end
+		local Full = if Elapsed >= CycleStride - TIME_EPSILON
+			then math.floor((Elapsed + TIME_EPSILON) / CycleStride)
+			else 0
+		if Full > 0 then
+			if Tw.RepeatsLeft >= 0 then
+				Full = math.min(Full, Tw.RepeatsLeft)
+				Tw.RepeatsLeft -= Full
+			end
+			Elapsed -= Full * CycleStride
+			Tw.Elapsed, Tw.StartTime = Elapsed, Tw.StartTime + Full * CycleStride
+		end
+		if Duration <= 0 then
+			table.move(EndSrc, 1, #EndSrc, 1, Tw.Value)
+			return true
+		elseif Elapsed < Duration - TIME_EPSILON then
+			Tw.Reversing, Alpha = false, Math_max(Elapsed / Duration, 0)
+		elseif ReversesLocal and Elapsed < CycleActive - TIME_EPSILON then
+			Tw.Reversing, Alpha = true, Math_max((Elapsed - Duration) / Duration, 0)
+		else
+			Tw.RepeatsLeft = if Tw.RepeatsLeft >= 0 then Tw.RepeatsLeft - 1 else Tw.RepeatsLeft
+			Tw.Reversing, Tw.Elapsed, Tw.StartTime = false, Elapsed - CycleStride, Tw.StartTime + CycleStride
+			table.move(EndSrc, 1, #EndSrc, 1, Tw.Value)
+			return true
+		end
+	end
+	return LerpTween(Tw, Tw.Ease(Math_clamp(if Tw.Reversing then 1 - Alpha else Alpha, 0, 1)))
+end
+const function SnapList(Source: { any }, Nodes: { any }, Count: number, IdxMap: { [any]: number })
+	if Count > 0 then
+		const List = table.move(Source, 1, Count, 1, table.create(Count))
+		const NodeList = table.move(Nodes, 1, Count, 1, table.create(Count))
+		for Index = 1, Count do
+			if IdxMap[List[Index]] ~= nil and List[Index].ReducedMotion ~= false then
+				SnapMotionToTarget(List[Index], nil, nil, nil, NodeList[Index])
+			end
+		end
+	end
+end
+function SnapAllReducedMotion()
+	SnapList(ActiveSprings, SpNode, ActiveSpringN, ActiveSpringIdx)
+	SnapList(ActiveTweens, TwNode, #ActiveTweens, ActiveTweenIdx)
+end
+
+@native
+const function EmitMotionValue(M: Motion, Kind: number, V: { number }, NodeLocal: any)
+	if Kind == KIND_NUMBER and M.Unpack == UnpackNumber then
+		SetNode(NodeLocal, V[1])
+	elseif Kind == KIND_UDIM2 then
+		const ALocal, BLocal, C, D = V[1], Round(V[2]), V[3], Round(V[4])
+		if M.Q1 ~= ALocal or M.Q2 ~= BLocal or M.Q3 ~= C or M.Q4 ~= D then
+			const Diff = M.Q1 ~= nil
+			M.Q1, M.Q2, M.Q3, M.Q4 = ALocal, BLocal, C, D
+			SetNode(NodeLocal, UDim2_new(ALocal, BLocal, C, D), Diff)
+		end
+	elseif Kind == KIND_COLOR3 then
+		const Col = Oklab_toRGB(V[1], V[2], V[3], M.Hdr ~= true)
+		const RLocal, GLocal, BLocal = Col.R, Col.G, Col.B
+		if M.Q1 ~= RLocal or M.Q2 ~= GLocal or M.Q3 ~= BLocal then
+			const Diff = M.Q1 ~= nil
+			M.Q1, M.Q2, M.Q3 = RLocal, GLocal, BLocal
+			SetNode(NodeLocal, Col, Diff)
+		end
+	elseif Kind == KIND_VECTOR then
+		SetNode(NodeLocal, vector.create(V[1], V[2], V[3]))
+	elseif Kind == KIND_VECTOR2 or Kind == KIND_UDIM then
+		const ALocal, BLocal = V[1], if Kind == KIND_UDIM then Round(V[2]) else V[2]
+		if M.Q1 ~= ALocal or M.Q2 ~= BLocal then
+			const Diff = M.Q1 ~= nil
+			M.Q1, M.Q2 = ALocal, BLocal
+			SetNode(NodeLocal, if Kind == KIND_UDIM then UDim_new(ALocal, BLocal) else Vector2_new(ALocal, BLocal), Diff)
+		end
+	elseif Kind == KIND_VECTOR3 then
+		const ALocal, BLocal, C = V[1], V[2], V[3]
+		if M.Q1 ~= ALocal or M.Q2 ~= BLocal or M.Q3 ~= C then
+			const Diff = M.Q1 ~= nil
+			M.Q1, M.Q2, M.Q3 = ALocal, BLocal, C
+			SetNode(NodeLocal, Vector3_new(ALocal, BLocal, C), Diff)
+		end
+	else
+		SetNode(NodeLocal, M.Unpack(V, M))
+	end
+end
+@native
+const function SpringMatrix(F: number, D: number, DeltaTime: number): (number, number, number, number)
+	const W = math.tau * F
+	if D <= 1 then
+		const DrDt = W * D * DeltaTime
+		if not (DrDt < 745) then
+			return 0, 0, 0, 0
+		elseif D == 1 then
+			const E = Exp(-DrDt)
+			return (1 + DrDt) * E, DeltaTime * E, -W * DrDt * E, (1 - DrDt) * E
+		end
+		const Wd, E = W * Sqrt(1 - D * D), Exp(-DrDt)
+		const Phase = Wd * DeltaTime
+		if not (Phase < 1e15) then
+			return 0, 0, 0, 0
+		end
+		const ECos, ESinInvWd = E * Cos(Phase), E * Sin(Phase) / Wd
+		return ECos + (W * D) * ESinInvWd, ESinInvWd, -(W * W) * ESinInvWd, ECos - (W * D) * ESinInvWd
+	end
+	const DPlusS = D + (if D > 1e8 then D else Sqrt(D * D - 1))
+	if not (DPlusS < math.huge) then
+		return 1, 0, 0, 0
+	end
+	const R1, R2 = -W / DPlusS, -W * DPlusS
+	const R1Dt = R1 * DeltaTime
+	if not (R1Dt > -745) then
+		return 0, 0, 0, 0
+	end
+	const E1, R2Dt, InvDP = Exp(R1Dt), R2 * DeltaTime, 1 / DPlusS
+	const E2, Ratio = if R2Dt > -745 then Exp(R2Dt) else 0, InvDP * InvDP
+	const InvDen = 1 / (1 - Ratio)
+	return (E1 - Ratio * E2) * InvDen,
+		if R2 > -1e300 then (E2 - E1) / (R2 * (1 - Ratio)) else 0,
+		R1 * (E1 - E2) * InvDen,
+		(E2 - Ratio * E1) * InvDen
+end
+@native
+const function StepActiveSprings(DeltaTime: number)
+	const Count = ActiveSpringN
+	if Count == 0 then
+		return
+	end
+	const GlobalRM, FiniteDt = Flags.ReducedMotion and Responsive.ReducedMotion:Peek() == true, DeltaTime < math.huge
+	local CachedF, CachedD, M00, M01, M10, M11 = -1, -1, 0, 0, 0, 0
+	for Index = Count, 1, -1 do
+		const MotionLocal = ActiveSprings[Index]
+		const Rm = MotionLocal.ReducedMotion
+		if if Rm ~= nil then Rm else GlobalRM then
+			SnapMotionToTarget(MotionLocal, nil, nil, nil, SpNode[Index])
+			continue
+		end
+		const CountLocal, Kind, NodeLocal, Target, ValueLocal, MVel = SpCnt[Index], SpKind[Index], SpNode[Index], SpTar[Index], SpVal[Index], SpVel[Index]
+		local IsSleeping = true
+		if FiniteDt then
+			const F, D = SpFreq[Index], SpDamp[Index]
+			if F ~= CachedF or D ~= CachedD then
+				CachedF, CachedD = F, D
+				M00, M01, M10, M11 = SpringMatrix(F, D, DeltaTime)
+			end
+			for C = 1, CountLocal do
+				const Tar, Vel = Target[C], MVel[C]
+				if not (Math_abs(Tar) < math.huge) then
+					ValueLocal[C], MVel[C] = Tar, 0
+				elseif Math_abs(ValueLocal[C] - Tar) > EPSILON or Math_abs(Vel) > EPSILON then
+					const Disp = ValueLocal[C] - Tar
+					IsSleeping, ValueLocal[C], MVel[C] = false, Tar + M00 * Disp + M01 * Vel, M10 * Disp + M11 * Vel
+				end
+			end
+		end
+		if IsSleeping then
+			table.move(Target, 1, CountLocal, 1, ValueLocal)
+			for C = 1, CountLocal do
+				MVel[C] = 0
+			end
+			if Kind == KIND_COLOR3 then
+				MotionLocal.Hdr = MotionLocal.TargetHdr == true
+			end
+			DeactivateSpring(MotionLocal)
+		end
+		EmitMotionValue(MotionLocal, Kind, ValueLocal, NodeLocal)
+	end
+end
+@native
+function Engine.Step(DeltaTime: number?)
+	const TimeLocal, PrevClock = ClockLocal(), LastClock
+	const RawDt = if DeltaTime ~= nil then DeltaTime elseif PrevClock ~= nil and TimeLocal >= PrevClock then (TimeLocal - PrevClock) else 0
+	const StepDt = if type(RawDt) == "number" and RawDt == RawDt and RawDt > 0 then RawDt else 0
+	LastClock = TimeLocal
+	const NextNow = Engine.Now + StepDt
+	if StepDt < math.huge and NextNow < math.huge then
+		Engine.Now = NextNow
+	end
+	StepActiveSprings(StepDt)
+	const Count = #ActiveTweens
+	if Count > 0 then
+		const GlobalRM = Flags.ReducedMotion and Responsive.ReducedMotion:Peek() == true
+		for Index = Count, 1, -1 do
+			const M, NodeLocal = ActiveTweens[Index], TwNode[Index]
+			const Rm = M.ReducedMotion
+			if if Rm ~= nil then Rm else GlobalRM then
+				SnapMotionToTarget(M, nil, nil, nil, NodeLocal)
+			elseif StepTween(M, StepDt) then
+				EmitMotionValue(M, M.Kind, M.Value, NodeLocal)
+			end
 		end
 	end
 end
 
-function MotionEngine.Step(DeltaTime : number?)
-	local NormalizedTime = ReadClock()
-	local Elapsed = DeltaTime or math.max(0, NormalizedTime - LastClock)
-	local CurrentTime = MotionEngine.Now + Elapsed
-	LastClock = NormalizedTime
-	MotionEngine.Now = CurrentTime
+const NodeToMotion: { [Graph.Node<any>]: Motion }, PendingMotion: { [Graph.Node<any>]: PendingSpec } =
+	setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+local InitMotion: (any, any, string, PendingSpec, boolean, boolean?) -> Motion
 
-	StepActive(ActiveSprings, StepSpring, Elapsed)
-	StepActive(ActiveTweens, StepTween, CurrentTime)
-end
-
-local PackValue = DataTypes.Pack
-local TemporaryComponents = { 0, 0, 0, 0, 0, 0, 0 }
-local MotionByNode : { [Graph.Node<any>] : EngineSpring | Tween } = setmetatable({}, { __mode = "k" }) :: any
-
-const function PackSpring(Self : Graph.Node<any>, Method : string, AnimatedValue : any) : EngineSpring?
-	local SpringRecord = MotionByNode[Self]
-	if SpringRecord == nil or SpringRecord.Kind ~= SpringKind then
-		ReportWarning(`[Flux] :{Method}() is only valid on a spring; ignoring`)
-		return nil
+const function PackSpring(self: Graph.Node<any>, Method: string, ValueLocal: any): (EngineSpring?, any)
+	const Sp = NodeToMotion[self]
+	if Sp == nil or Sp.Type ~= TYPE_SPRING then
+		const P = PendingMotion[self]
+		Warn(
+			if Sp ~= nil or (P ~= nil and P.Kind ~= TYPE_SPRING)
+				then `[Interfacer] :{Method}() is only valid on a spring; ignoring`
+				elseif P == nil then `[Interfacer] :{Method}() called on a destroyed motion node; ignoring`
+				else `[Interfacer] :{Method}() called on a nil-initialized spring before an animatable value arrived; ignoring`
+		)
+		return nil, nil
 	end
-	local CurrentValue = ReadRawValue(AnimatedValue)
-	local TypeString = CompatibleTypeOf(CurrentValue)
-	if TypeString ~= SpringRecord.ValueTypeName then
-		local FailureMessage = if Method == "impulse"
-			then `Cannot impulse a {SpringRecord.ValueTypeName} spring with a {TypeString} value`
-			elseif
-				Method == "setVelocity"
-			then `Cannot set velocity of a {SpringRecord.ValueTypeName} spring to a {TypeString} value`
-			elseif
-				Method == "setCurrent"
-			then `Cannot set a {SpringRecord.ValueTypeName} spring's current value to a {TypeString} value`
-			else `Cannot snap a {SpringRecord.ValueTypeName} spring to a {TypeString} value`
-		error(FailureMessage, 3)
+	const Val = Raw(ValueLocal)
+	const Ts = Typeof(Val)
+	if Ts ~= Sp.TypeString then
+		error(
+			`{if Method == "impulse"
+				then `Cannot impulse a {Sp.TypeString} spring with`
+				elseif Method == "setVelocity" then `Cannot set velocity of a {Sp.TypeString} spring to`
+				else `Cannot set a {Sp.TypeString} spring's current value to`} a {Ts} value`,
+			3
+		)
+	elseif Ts == "CFrame" and Method ~= "setCurrent" then
+		PackCFrameVelocity(TempArray, Val, Sp.Value)
+	else
+		Pack(TempArray, Val, Ts)
 	end
-	PackValue(TemporaryComponents, CurrentValue, TypeString)
-	return SpringRecord :: EngineSpring
+	return Sp, Val
 end
-
-local MotionStateMetatable = {}
-for EasingKey, Method in StateMetatable do
-	(MotionStateMetatable :: any)[EasingKey] = Method
+const function SyncColorHdr(M: Motion, Goal: any, IncludeCurrent: boolean)
+	const GLocal = IsHDRColor3(Goal)
+	M.TargetHdr, M.Hdr = GLocal, GLocal or (IncludeCurrent and M.Hdr == true and IsHDRColor3(M.Unpack(M.Value, M)))
 end
-MotionStateMetatable.__index = MotionStateMetatable
-
-function MotionStateMetatable.Set<ValueType>(Self : Graph.Node<ValueType>, AnimatedValue : ValueType)
-	local MotionRecord = MotionByNode[Self]
-	if MotionRecord == nil then
-		ReportWarning("[Flux] :set() called on a destroyed motion node; ignoring")
-		return
+const function ApplyGoal(NodeLocal: any, M: Motion, Goal: any, Force: boolean?)
+	M.LastGoal = Goal
+	if M.Kind == KIND_COLOR3 then
+		SyncColorHdr(M, Goal, true)
 	end
-	local Goal = ReadRawValue(AnimatedValue)
-	local TypeString = CompatibleTypeOf(Goal)
-	if TypeString ~= MotionRecord.ValueTypeName then
-		error(`Cannot retarget a {MotionRecord.ValueTypeName} motion with a {TypeString} value`, 2)
-	end
-	MotionEngine.SetTarget(MotionRecord, PackValue(TemporaryComponents, Goal, TypeString))
+	Engine.SetTarget(M, Pack(TempArray, Goal, M.TypeString), Force, NodeLocal)
 end
-
-function MotionStateMetatable.Impulse<ValueType>(Self : Graph.Node<ValueType>, Delta : ValueType)
-	local SpringRecord = PackSpring(Self, "impulse", Delta)
-	if SpringRecord ~= nil then
-		MotionEngine.AddVelocity(SpringRecord, TemporaryComponents)
+const function VelOp(self: any, Method: string, V: any, Add: boolean)
+	const Sp = PackSpring(self, Method, V)
+	if Sp ~= nil and not IsReducedMotion(Sp.ReducedMotion) then
+		SetMotionVelocity(Sp, TempArray, Add, self)
 	end
 end
-
-function MotionStateMetatable.SetVelocity<ValueType>(Self : Graph.Node<ValueType>, Velocity : ValueType)
-	local SpringRecord = PackSpring(Self, "setVelocity", Velocity)
-	if SpringRecord ~= nil then
-		MotionEngine.SetVelocity(SpringRecord, TemporaryComponents)
-	end
-end
-
-function MotionStateMetatable.SetCurrent<ValueType>(Self : Graph.Node<ValueType>, AnimatedValue : ValueType)
-	local SpringRecord = PackSpring(Self, "setCurrent", AnimatedValue)
-	if SpringRecord == nil then
-		return
-	end
-	local CurrentValue = SpringRecord.Value
-	for Index = 1, math.min(#TemporaryComponents, SpringRecord.Count) do
-		CurrentValue[Index] = TemporaryComponents[Index]
-	end
-	SetNodeValue(SpringRecord.Node, SpringRecord.Unpack(CurrentValue))
-	ActiveSprings[SpringRecord] = SpringRecord.Node
-end
-
-function MotionStateMetatable.Snap<ValueType>(Self : Graph.Node<ValueType>, AnimatedValue : ValueType)
-	local MotionRecord = MotionByNode[Self]
-	if MotionRecord == nil then
-		ReportWarning("[Interfacer] Snap called on a destroyed motion node; ignoring")
-		return
-	end
-	local Value = ReadRawValue(AnimatedValue)
-	local ValueTypeName = CompatibleTypeOf(Value)
-	if ValueTypeName ~= MotionRecord.ValueTypeName then
-		error(`Cannot snap a {MotionRecord.ValueTypeName} motion to a {ValueTypeName} value`, 2)
-	end
-	MotionEngine.Snap(MotionRecord, PackValue(TemporaryComponents, Value, ValueTypeName))
-	SetNodeValue(MotionRecord.Node, MotionRecord.Unpack(MotionRecord.Value))
-end
-
-function MotionStateMetatable.__call<ValueType>(Self : Graph.Node<ValueType>, AnimatedValue : any?) : any?
-	if AnimatedValue ~= nil then
-		MotionStateMetatable.Set(Self, AnimatedValue)
-		return
-	end
-	return GetStateValue(Self)
-end
-
-const function AttachEffect(StateNode : Graph.Node<any>, Callback : () -> ())
-	local EffectNode = CreateEffect(Callback)
+const function AttachEffect(StateNode: Graph.Node<any>, Callback: () -> ())
+	const EffectNode = Effect(Callback)
 	StateNode:OnDestroy(function()
 		EffectNode:Destroy()
 	end)
 end
-
-const function RegisterResource(StateNode : Graph.Node<any>, MotionRecord : EngineSpring | Tween)
-	MotionByNode[StateNode] = MotionRecord
-	local function Unregister()
-		MotionByNode[StateNode] = nil
-		MotionEngine.Destroy(MotionRecord)
+const function HandlePendingGoal(self: any, Goal: any, Force: boolean?, ClearCurrent: boolean): boolean
+	const Pending = PendingMotion[self]
+	if Pending == nil then
+		return false
 	end
-	StateNode:OnDestroy(Unregister)
-	if Graph.GetOwner() then
-		Graph.Cleanup(Unregister)
-	end
-end
-
-const function PackOrFallback(
-	Target : any,
-	InitialValue : any,
-	ValueTypeName : string
-) : Graph.Node<any>?
-	PackValue(TemporaryComponents, InitialValue, ValueTypeName)
-	if #TemporaryComponents ~= 0 then
-		return nil
-	end
-	if ValueTypeName == "nil" then
-		ReportWarning("[Flux] Animating a nil value; following the goal without animation")
-		local StateNode = Graph.State(InitialValue)
-		if IsDynamicValue(Target) then
-			AttachEffect(StateNode, function()
-				StateNode:Set(ReadReactiveValue(Target))
-			end)
+	Pending.Current = if ClearCurrent then nil else Pending.Current
+	if Goal ~= nil then
+		const Ts = Typeof(Goal)
+		if #Pack(TempArray, Goal, Ts) == 0 then
+			error(`Cannot animate a {Ts} value`, 3)
 		end
-		return StateNode
+		PendingMotion[self] = nil
+		InitMotion(self, Goal, Ts, Pending, true, Force)
+	else
+		SetNode(self, Goal, Force)
 	end
-	error(`Cannot animate a {ValueTypeName} value`, 3)
+	return true
 end
+--[[
+Metatable attached to `Spring<T>` and `Tween<T>` motion nodes. Exposes retargeting and velocity methods (`set`,
+`update`, `impulse`, `setVelocity`, `setCurrent`, `snap`).
 
-local MotionModule = {
-	Color = Color,
 
-	DataType = DataTypes,
 
-	Easing = Easing,
-
-	Engine = MotionEngine,
-
-	NodeToMotion = MotionByNode,
-
-	Step = MotionEngine.Step,
+@class Spring
+]]
+const MotionStateMetatable: { [string]: any } = {
+	__call = function(self: any, ValueLocal: any?, Force: boolean?): any?
+		return if ValueLocal ~= nil or Force then self:Set(ValueLocal, Force) else GetSignal(self)
+	end,
 }
-
-function MotionModule.Spring<TargetType>(
-	Target : TargetType,
-	Frequency : Reactive<number>?,
-	Damping : Reactive<number>?,
-	InitialVelocity : any?
-) : Spring<Unwrap<TargetType>>
-	local InitialValue = ReadRawValue(Target)
-	local ValueTypeName = CompatibleTypeOf(InitialValue)
-	local Fallback = PackOrFallback(Target, InitialValue, ValueTypeName)
-	if Fallback ~= nil then
-		return Fallback :: any
+for KeyLocal, Method in SignalMT do
+	if MotionStateMetatable[KeyLocal] == nil then
+		MotionStateMetatable[KeyLocal] = Method
 	end
+end
+MotionStateMetatable.__index = MotionStateMetatable
 
-	local StateNode = Graph.State(InitialValue)
-	local SpringRecord = MotionEngine.NewSpring(#TemporaryComponents, ValueTypeName, StateNode)
-	RegisterResource(StateNode, SpringRecord)
-	MotionEngine.Snap(SpringRecord, TemporaryComponents)
-	MotionEngine.SetupSpring(SpringRecord, ReadRawValue(Frequency), ReadRawValue(Damping))
-	if InitialVelocity ~= nil then
-		local InitialVelocityValue : any = ReadRawValue(InitialVelocity)
-		if InitialVelocityValue ~= nil then
-			MotionEngine.SetVelocity(
-				SpringRecord,
-				PackValue(TemporaryComponents, InitialVelocityValue, ValueTypeName)
-			)
+--[[
+Retargets the animation toward `value` from its current position (`motion(value)` does the same). If `value` is a node,
+it is read once.
+]]
+function MotionStateMetatable.Set(self: any, ValueLocal: any, Force: boolean?): any
+	const M, Goal = NodeToMotion[self], Raw(ValueLocal)
+	if M == nil then
+		if not HandlePendingGoal(self, Goal, Force, false) then
+			Warn("[Interfacer] :set() called on a destroyed motion node; ignoring")
 		end
+		return Goal
+	elseif Typeof(Goal) ~= M.TypeString then
+		error(`Cannot retarget a {M.TypeString} motion with a {Typeof(Goal)} value`, 2)
 	end
-
-	if IsDynamicValue(Target) or IsDynamicValue(Frequency) or IsDynamicValue(Damping) then
-		local ReactiveSetup = IsDynamicValue(Frequency) or IsDynamicValue(Damping)
-		AttachEffect(StateNode, function()
-			if ReactiveSetup then
-				MotionEngine.SetupSpring(
-					SpringRecord,
-					ReadReactiveValue(Frequency),
-					ReadReactiveValue(Damping)
-				)
-			end
-			MotionEngine.SetTarget(
-				SpringRecord,
-				PackValue(TemporaryComponents, ReadReactiveValue(Target), ValueTypeName)
-			)
-		end)
-	end
-
-	return setmetatable(StateNode, MotionStateMetatable) :: any
+	ApplyGoal(self, M, Goal, Force)
+	return Goal
 end
 
-function MotionModule.Tween<TargetType>(
-	Target : TargetType,
-	TweenInformation : Reactive<TweenInfo>?
-) : TweenNode<Unwrap<TargetType>>
-	local InitialValue = ReadRawValue(Target)
-	local ValueTypeName = CompatibleTypeOf(InitialValue)
-	local Fallback = PackOrFallback(Target, InitialValue, ValueTypeName)
-	if Fallback ~= nil then
-		return Fallback :: any
+--[[
+Retargets the animation relative to its current target (not its mid-flight value) by calling `fn(target)` untracked.
+]]
+function MotionStateMetatable.Update<N>(self: N, Callback: ((current: any) -> any)?): N
+	if Callback == nil then
+		SignalMT.Update(self)
+		return self
+	elseif type(Callback) ~= "function" then
+		error(`node:update expected a function or nil, got {Typeof(Callback)}`, 2)
 	end
+	const M = NodeToMotion[self]
+	if M == nil and PendingMotion[self] == nil then
+		Warn("[Interfacer] :update() called on a destroyed motion node; ignoring")
+		return self
+	end
+	const Cur = if M ~= nil then M.Unpack(M.Target, M) else (self :: any):Peek()
+	MotionStateMetatable.Set(
+		self,
+		if IsTracking()
+			then Untrack(function()
+				return Callback(Cur)
+			end)
+			else Callback(Cur)
+	)
+	return self
+end
 
-	local StateNode = Graph.State(InitialValue)
-	local TweenRecord = MotionEngine.NewTween(#TemporaryComponents, ValueTypeName, StateNode)
-	RegisterResource(StateNode, TweenRecord)
-	MotionEngine.Snap(TweenRecord, TemporaryComponents)
-	MotionEngine.SetupTween(TweenRecord, ReadRawValue(TweenInformation))
-	ActiveTweens[TweenRecord] = nil
+--[[
+Adds `delta` to a spring's current velocity without changing its goal. Spring nodes only.
+]]
+function MotionStateMetatable.Impulse<T>(self: Graph.Node<T>, Delta: T)
+	VelOp(self, "impulse", Delta, true)
+end
 
-	if IsDynamicValue(Target) or IsDynamicValue(TweenInformation) then
+--[[
+Replaces a spring's current velocity with `velocity` without changing its goal. Spring nodes only.
+]]
+function MotionStateMetatable.SetVelocity<T>(self: Graph.Node<T>, Velocity: T)
+	VelOp(self, "setVelocity", Velocity, false)
+end
+
+--[[
+Sets a spring's current animated value immediately without changing its target or velocity. Spring nodes only.
+]]
+function MotionStateMetatable.SetCurrent<T>(self: Graph.Node<T>, ValueLocal: T)
+	const P = if NodeToMotion[self] == nil then PendingMotion[self] else nil
+	if P ~= nil then
+		if P.Kind ~= TYPE_SPRING then
+			Warn("[Interfacer] :setCurrent() is only valid on a spring; ignoring")
+			return
+		end
+		const Val = Raw(ValueLocal)
+		if Val ~= nil and #Pack(TempArray, Val, Typeof(Val)) == 0 then
+			error(`Cannot animate a {Typeof(Val)} value`, 2)
+		end
+		P.Current = Val
+		SetNode(self, Val)
+		return
+	end
+	const Sp, Val = PackSpring(self, "setCurrent", ValueLocal)
+	if Sp == nil or IsReducedMotion(Sp.ReducedMotion) then
+		return
+	elseif #TempArray ~= Sp.Count then
+		Engine.Snap(Sp, TempArray)
+		SetNode(self, Sp.Unpack(Sp.Value, Sp))
+		return
+	elseif Sp.Kind == KIND_COLOR3 and IsHDRColor3(Val) then
+		Sp.Hdr = true
+	elseif Sp.Kind == KIND_CFRAME then
+		AlignQuat(Sp.Target, TempArray)
+	end
+	Sp.Q1, Sp.Q2, Sp.Q3, Sp.Q4 = nil, nil, nil, nil
+	table.move(TempArray, 1, Sp.Count, 1, Sp.Value)
+	SetNode(self, Sp.Unpack(Sp.Value, Sp))
+	ActivateSpring(Sp, self)
+end
+--[[
+Jumps both the target and current value to `value` (or the current target when omitted), stops active motion, and
+resets velocity or repeat state.
+]]
+function MotionStateMetatable.Snap<T>(self: any, ValueLocal: T?): any
+	const M = NodeToMotion[self]
+	if M == nil then
+		if PendingMotion[self] == nil then
+			Warn("[Interfacer] :snap() called on a destroyed motion node; ignoring")
+		elseif ValueLocal ~= nil then
+			HandlePendingGoal(self, Raw(ValueLocal), false, true)
+		end
+		return self
+	end
+	local SnappedGoal: any = nil
+	if ValueLocal == nil then
+		CopyArr(TempArray, M.Target, M.Count)
+		if M.Kind == KIND_COLOR3 then
+			const H = if M.TargetHdr ~= nil then M.TargetHdr else IsHDRColor3(M.Unpack(M.Target, M))
+			M.TargetHdr, M.Hdr = H, H
+		end
+	else
+		const Goal = Raw(ValueLocal)
+		const Ts = Typeof(Goal)
+		if Ts ~= M.TypeString then
+			error(
+				`Cannot snap a {M.TypeString} {if M.Type == TYPE_TWEEN then "tween" else "spring"} to a {Ts} value`,
+				2
+			)
+		elseif M.Kind == KIND_COLOR3 then
+			SyncColorHdr(M, Goal, false)
+		end
+		SnappedGoal = Goal
+		Pack(TempArray, Goal, Ts)
+	end
+	Engine.Snap(M, TempArray)
+	const Unpacked = M.Unpack(M.Value, M)
+	M.LastGoal = if SnappedGoal ~= nil then SnappedGoal else Unpacked
+	SetNode(self, Unpacked)
+	return self
+end
+
+const function AttachConfigEffects(StateNode: Graph.Node<any>, M: Motion, Spec: PendingSpec, InitA: any, InitB: any)
+	if M.Type == TYPE_SPRING and (IsDynamic(Spec.Frequency) or IsDynamic(Spec.Damping)) then
+		local LastF, LastD = InitA, InitB
 		AttachEffect(StateNode, function()
-			local Index = ReadReactiveValue(TweenInformation) or MotionEngine.DefaultTweenInfo
-			if TweenRecord.Information ~= Index then
-				local WasActive = ActiveTweens[TweenRecord] ~= nil
-				MotionEngine.SetupTween(TweenRecord, Index)
-				if WasActive then
-					TweenRecord.StartTime = MotionEngine.Now
-				else
-					ActiveTweens[TweenRecord] = nil
+			const F, D = Read(Spec.Frequency), Read(Spec.Damping)
+			if F ~= LastF or D ~= LastD then
+				LastF, LastD = F, D
+				Engine.SetupSpring(M, F, D, ActiveSpringIdx[M] ~= nil, StateNode)
+			end
+		end)
+	elseif M.Type == TYPE_TWEEN and IsDynamic(Spec.TweenInfo) then
+		local LastRaw = InitA
+		AttachEffect(StateNode, function()
+			const RawInfo = Read(Spec.TweenInfo)
+			if RawInfo == LastRaw then
+				return
+			end
+			LastRaw = RawInfo
+			const Norm = NormalizeTweenInfo(RawInfo)
+			if not SameTweenInfo(M.Info, Norm) then
+				const WasActive = ActiveTweenIdx[M] ~= nil
+				Engine.SetupTween(M, Norm, WasActive, StateNode)
+				if WasActive and IsReducedMotion(M.ReducedMotion) then
+					SnapMotionToTarget(M, nil, nil, nil, StateNode)
+				elseif WasActive then
+					M.Elapsed, M.StartTime = 0, 0
 				end
 			end
-			MotionEngine.SetTarget(
-				TweenRecord,
-				PackValue(TemporaryComponents, ReadReactiveValue(Target), ValueTypeName)
-			)
 		end)
 	end
-
-	return setmetatable(StateNode, MotionStateMetatable) :: any
+end
+function InitMotion(StateNode: any, Goal: any, Ts: string, Spec: PendingSpec, Publish: boolean, Force: boolean?): Motion
+	const IsSpring = Spec.Kind == TYPE_SPRING
+	const InitA, InitB =
+		Raw(if IsSpring then Spec.Frequency else Spec.TweenInfo), if IsSpring then Raw(Spec.Damping) else nil
+	const GoalArr = Pack(TempArray, Goal, Ts)
+	const M = if IsSpring
+		then Engine.NewSpring(#GoalArr, Ts, nil, InitA, InitB, Spec.ReducedMotion)
+		else Engine.NewTween(#GoalArr, Ts, nil, InitA)
+	M.LastGoal, NodeToMotion[StateNode] = Goal, M
+	if Ts == "Color3" then
+		SyncColorHdr(M, Goal, false)
+		M.StartHdr = if not IsSpring then M.Hdr else M.StartHdr
+	end
+	StateNode:OnDestroy(function()
+		NodeToMotion[StateNode] = nil
+		Engine.Destroy(M)
+	end)
+	const Cur = if IsSpring then Spec.Current else nil
+	if Cur ~= nil and Typeof(Cur) == Ts and not IsReducedMotion(M.ReducedMotion) then
+		Engine.Snap(M, Pack(TempArray, Cur, Ts))
+		M.Hdr = Ts == "Color3" and IsHDRColor3(Cur)
+		SetNode(StateNode, Cur, Force)
+		ApplyGoal(StateNode, M, Goal, Force)
+	else
+		Engine.Snap(M, TempArray)
+		if Publish then
+			SetNode(StateNode, Goal, Force)
+		end
+	end
+	if IsSpring and Spec.InitialVelocity ~= nil and not IsReducedMotion(M.ReducedMotion) then
+		const Iv: any = Raw(Spec.InitialVelocity)
+		if Typeof(Iv) == Ts then
+			if Ts == "CFrame" then
+				PackCFrameVelocity(TempArray, Iv, M.Value)
+			else
+				Pack(TempArray, Iv, Ts)
+			end
+			SetMotionVelocity(M, TempArray, false, StateNode)
+		end
+	end
+	if Publish then
+		Isolate(AttachConfigEffects, StateNode, M, Spec, InitA, InitB)
+	else
+		AttachConfigEffects(StateNode, M, Spec, InitA, InitB)
+	end
+	return M
+end
+const function CreateMotion(Target: any, Spec: PendingSpec): any
+	const InitialVal = Raw(Target)
+	const Ts = Typeof(InitialVal)
+	const StateNode: any = setmetatable(Graph.Signal(InitialVal), MotionStateMetatable)
+	if #Pack(TempArray, InitialVal, Ts) == 0 then
+		if Ts ~= "nil" then
+			error(`Cannot animate a {Ts} value`, 3)
+		end
+		Warn("[Interfacer] Animating a nil value; following the goal until an animatable value arrives")
+		PendingMotion[StateNode] = Spec
+		StateNode:OnDestroy(function()
+			PendingMotion[StateNode] = nil
+		end)
+	else
+		InitMotion(StateNode, InitialVal, Ts, Spec, false, nil)
+	end
+	if Graph.GetOwner() then
+		Graph.Cleanup(StateNode)
+	end
+	if IsDynamic(Target) then
+		local SeenFirst = false
+		AttachEffect(StateNode, function()
+			const Goal: any, M = Read(Target), NodeToMotion[StateNode]
+			if M == nil then
+				const Skip = not SeenFirst and Goal == nil
+				SeenFirst = true
+				if not Skip then
+					HandlePendingGoal(StateNode, Goal, false, false)
+				end
+				return
+			elseif not SeenFirst then
+				SeenFirst = true
+				if Goal == M.LastGoal then
+					return
+				end
+			elseif Spec.Kind == TYPE_TWEEN and Goal == M.LastGoal then
+				return
+			end
+			if Typeof(Goal) == M.TypeString then
+				ApplyGoal(StateNode, M, Goal)
+			end
+		end)
+	end
+	return StateNode
 end
 
+const MotionModule = {
+	--- @ignore
+	Easing = Easing,
+	--- @ignore
+	Engine = Engine,
+	--- @ignore
+	NodeToMotion = NodeToMotion,
+	--[[
+	Advances active [`Interfacer.Spring`](https://flux.kohl.gg/guide/motion/spring) and
+	[`Interfacer.Tween`](https://flux.kohl.gg/guide/motion/tween) nodes (`Interfacer.Motion`).
+	]]
+	Motion = table.freeze({
+		--[[
+		Advances every active [spring](https://flux.kohl.gg/guide/motion/spring) and
+		[tween](https://flux.kohl.gg/guide/motion/tween) by `dt` seconds (or the elapsed time since the previous step).
+		Springs step with a numerically stable analytical matrix across extreme damping ratios and time steps, and each
+		tween tracks its own relative elapsed time rather than a shared global clock epoch. Wired to `RunService`
+		automatically in Roblox, so call this directly only in tests (`Interfacer.Motion.step(1 / 60)`).
+		]]
+		Step = Engine.Step,
+	}),
+	--- @ignore
+	_internal = table.freeze({ HasActive = Engine.HasActive, SetWake = Engine.SetWake }),
+}
+
+--[[
+Creates a [node](https://flux.kohl.gg/guide/concepts/signals) that animates toward `target` using a numerically stable
+analytical harmonic oscillator across extreme damping ratios and time steps (`frequency` in Hz and `damping` ratio both
+default to `1` and may be reactive). Retargets preserve current velocity, and non-finite goal components are guarded
+against producing `NaN`. Pass `reducedMotion = false` to opt out of `Flags.reducedMotion` and
+`Responsive.reducedMotion`, or `true` to snap retargets immediately.
+
+```luau
+const size = Interfacer.Spring(function() return if open() then 300 else 0 end, 4)
+```
+]]
+function MotionModule.Spring<A>(
+	Target: A,
+	Frequency: Reactive<number>?,
+	Damping: Reactive<number>?,
+	InitialVelocity: Reactive<Unwrap<A>>?,
+	ReducedMotion: boolean?
+): Spring<Unwrap<A>>
+	return CreateMotion(Target, {
+		Kind = TYPE_SPRING,
+		Frequency = Frequency,
+		Damping = Damping,
+		InitialVelocity = InitialVelocity,
+		ReducedMotion = ReducedMotion,
+	})
+end
+
+--[[
+Creates a [node](https://flux.kohl.gg/guide/concepts/signals) that eases toward `target` over a
+[`TweenInfo`](https://create.roblox.com/docs/reference/engine/datatypes/TweenInfo) or `TweenConfig` curve. Each tween
+tracks its own relative elapsed time instead of a shared global clock epoch. `DelayTime` (with non-finite or negative
+values sanitized to `0`) applies when starting from rest or between repeats; retargeting an active tween restarts
+immediately without waiting for `DelayTime`.
+]]
+function MotionModule.Tween<A>(Target: A, TweenInfoLocal: Reactive<TweenInfo | TweenConfig>?): Tween<Unwrap<A>>
+	return CreateMotion(Target, { Kind = TYPE_TWEEN, TweenInfo = TweenInfoLocal })
+end
+GraphRegister(MotionStateMetatable, Graph._internal.Node.Destroy)
+table.freeze(MotionStateMetatable)
 return table.freeze(MotionModule)

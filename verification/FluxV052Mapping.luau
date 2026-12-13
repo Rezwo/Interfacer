@@ -1,7 +1,7 @@
 --!strict
 
 const Interfacer = require("../src")
-const Items = Interfacer.State({ { Identifier = "A", Value = 1 }, { Identifier = "B", Value = 2 } })
+const Items = Interfacer.Signal({ { Identifier = "A", Value = 1 }, { Identifier = "B", Value = 2 } })
 local Builds = 0
 local Cleanups = 0
 local EmptyCleanups = 0

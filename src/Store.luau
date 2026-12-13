@@ -1,716 +1,728 @@
 --!strict
+--!optimize 2
+--[[
+Deep reactive stores: `Interfacer.CreateStore(table)` returns a proxy whose fields track reads per key, with `Interfacer.Store` helpers
+for arrays, snapshots, and teardown. Dormant or lazy computed reads of absent keys do not re-run when unrelated keys
+change.
 
-const Compatibility = require("./Compatibility")
-const Graph = require("./Graph")
+```luau
+const state = Interfacer.CreateStore({ player = { hp = 100 } })
+Interfacer.Effect(function()
+	print(state.player.hp)
+end)
+state.player.hp = 90
+```
+]]
 
-local RegisterCleanup = Graph.Cleanup
-local CreateState = Graph.State
-local GetNodeValue = Graph.Node.Get
-local SetNodeValue = Graph.Node.Set
-local DestroyNode = Graph.Node.Destroy
-local IsTrackingCalculation = Graph.IsReactive
-local HasObservers = Graph.IsObserved
-local GetCurrentOwner = Graph.GetOwner
-local RegisterResource = Graph.Register
-local ReportWarning = Compatibility.Warn
+const Compat, Graph = require("./Compat"), require("./Graph")
+const Gi = Graph._internal
+const Cleanup: (any) -> any = Graph.Cleanup
+const NewValue, IsTracking, GetOwner, Warn = Graph.Signal, Graph.IsTracking, Graph.GetOwner, Compat.Warn
+const SignalMT: any = Gi.SignalMT
+const Get, SetValue, DestroyNode = SignalMT.Get, SignalMT.Set, SignalMT.Destroy
+const IsObserved, IsLiveTracking, IsObservedOrTracking, PruneWhenUnobserved, Register =
+	Gi.IsObserved, Gi.IsLiveTracking, Gi.IsObservedOrTracking, Gi.PruneWhenUnobserved, Gi.Register
+const RawSignal, RawSignalGet, WrapSignal, DisposeRawSignal =
+	Gi.RawSignal, Gi.RawSignalGet, Gi.WrapSignal, Gi.DisposeRawSignal
 
-type StoreMetadata = {
-	__index : (Proxy : any, Key : any) -> any,
-	__newindex : (Proxy : any, Key : any, Value : any) -> (),
-	__iter : (Proxy : any) -> ...any,
-	__len : (Proxy : any) -> number,
-	Target : { [any] : any },
-	Nodes : { [any] : Graph.Node<any> },
-	Proxy : any,
-	Parents : { [any] : boolean }?,
-	Children : { [any] : boolean }?,
-	Root : boolean?,
-}
+type Meta = { [string]: any }
+const WEAK_V, NAN_KEY: any = { __mode = "v" }, table.freeze({})
+const ProxyCache: { [any]: any }, ProxyToRaw: { [any]: { [any]: any } }, PruneHooked: { [any]: () -> () } =
+	setmetatable({}, WEAK_V), setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+const SeenPool: { { [any]: boolean } }, KeyScratchPool: { any } = {}, {}
+local SeenDepth, KeyScratchDepth = 0, 0
+local Index: (any, any) -> any, Newindex: (any, any, any) -> (), Iter: (any) -> ...any, Length: (any) -> number
 
-local ProxiesByRawTable : { [any] : any } = setmetatable({} :: { [any] : any }, { __mode = "v" })
-local RawTablesByProxy : { [any] : { [any] : any } } = setmetatable({} :: { [any] : { [any] : any } }, { __mode = "k" })
-
-local StoreSymbol : any = table.freeze({})
-local NotANumberKey : any = table.freeze({})
-
-const function GetRawStoreValue(Value : any) : any
-	return if type(Value) == "table" then RawTablesByProxy[Value] or Value else Value
+const function ToRaw(Value: any): any
+	return if type(Value) == "table" then ProxyToRaw[Value] or Value else Value
 end
-
-const function IsPlainMutableTable(Value : any) : boolean
+const function IsPlainMutable(Value: any): boolean
 	return type(Value) == "table" and getmetatable(Value) == nil and not table.isfrozen(Value)
 end
-
-const function IsRootReachable(StartProxy : any) : boolean
-	local Metadata = getmetatable(StartProxy) :: StoreMetadata?
-	if Metadata == nil then
+const function IsArrayIdx(Key: any, Count: number): boolean
+	return Count > 0 and type(Key) == "number" and Key >= 1 and Key <= Count and Key == math.floor(Key)
+end
+const function ClearScratch(Sc: any)
+	table.clear(Sc.OldElems)
+	table.clear(Sc.OldByKey)
+	table.clear(Sc.Matched)
+	table.clear(Sc.SeenKeys)
+	table.clear(Sc.Retained)
+end
+const function DropNode(Count: any): nil
+	if Count ~= nil then
+		DestroyNode(Count)
+	end
+	return nil
+end
+const function DetachPrune(Count: any)
+	const D = PruneHooked[Count]
+	if D ~= nil then
+		PruneHooked[Count] = nil
+		D()
+	end
+end
+const function PruneNode(Nodes: { [any]: any }, KeyLocal: any, Node: any)
+	SetValue(Node, nil, true)
+	Nodes[KeyLocal] = nil
+	DestroyNode(Node)
+end
+const function NotifyTrackers(MetaLocal: Meta, IncludeLen: boolean)
+	if MetaLocal.Tracker ~= nil then
+		SetValue(MetaLocal.Tracker, MetaLocal.Target, true)
+	end
+	if IncludeLen and MetaLocal.LenTracker ~= nil then
+		SetValue(MetaLocal.LenTracker, MetaLocal.Target, true)
+	end
+end
+const function ReadMetaTracker(MetaLocal: Meta, Field: string): { [any]: any }
+	const TLocal = MetaLocal[Field] or NewValue(MetaLocal.Target)
+	MetaLocal[Field] = TLocal
+	Get(TLocal)
+	return MetaLocal.Target
+end
+const function ValidatePos(Pos: any, Max: number): number
+	if type(Pos) ~= "number" then
+		error(`Position must be a number, got {typeof(Pos)}`, 3)
+	elseif Pos ~= math.floor(Pos) or Pos < 1 or Pos > Max then
+		error(`Position {Pos} out of range [1, {Max}]`, 3)
+	end
+	return Pos
+end
+const function IsRootReachable(StartProxy: any): boolean
+	const MetaLocal = getmetatable(StartProxy) :: Meta?
+	if MetaLocal == nil or (not MetaLocal.Root and (MetaLocal.Parents == nil or next(MetaLocal.Parents) == nil)) then
 		return false
-	elseif Metadata.Root then
+	elseif MetaLocal.Root then
 		return true
 	end
-	local Parents = Metadata.Parents
-	if Parents == nil or next(Parents) == nil then
-		return false
-	end
-	local Visited : { [any] : boolean } = { [StartProxy] = true }
-	local Stack : { any } = { StartProxy }
-	while #Stack > 0 do
-		local Current = table.remove(Stack)
-		local CurrentMetadata = getmetatable(Current) :: StoreMetadata?
-		local CurrentParents = if CurrentMetadata then CurrentMetadata.Parents else nil
-		if CurrentParents then
-			for ParentProxy in CurrentParents do
-				if not Visited[ParentProxy] then
-					local ParentMetadata = getmetatable(ParentProxy) :: StoreMetadata?
-					if ParentMetadata then
-						if ParentMetadata.Root then
-							return true
-						end
-						Visited[ParentProxy] = true
-						table.insert(Stack, ParentProxy)
+	const Seen: { [any]: boolean }, Stack: { any } = { [StartProxy] = true }, { StartProxy }
+	local Top = 1
+	while Top > 0 do
+		const Cm = getmetatable(Stack[Top]) :: Meta?
+		Stack[Top], Top = nil, Top - 1
+		if Cm and Cm.Parents then
+			for Pp in Cm.Parents do
+				const Pm = if not Seen[Pp] then getmetatable(Pp) :: Meta? else nil
+				if Pm then
+					if Pm.Root then
+						return true
 					end
+					Seen[Pp], Top, Stack[Top + 1] = true, Top + 1, Pp
 				end
 			end
 		end
 	end
 	return false
 end
-
-const function LinkParent(ChildProxy : any, ParentProxy : any)
-	if ParentProxy == nil or ChildProxy == ParentProxy then
-		return
-	end
-	local ChildMetadata = getmetatable(ChildProxy) :: StoreMetadata?
-	local ParentMetadata = getmetatable(ParentProxy) :: StoreMetadata?
-	if ChildMetadata == nil or ParentMetadata == nil then
-		return
-	end
-	local Parents = ChildMetadata.Parents
-	if Parents == nil then
-		Parents = {}
-		ChildMetadata.Parents = Parents
-	end
-	(Parents :: { [any] : boolean })[ParentProxy] = true
-	local Children = ParentMetadata.Children
-	if Children == nil then
-		Children = {}
-		ParentMetadata.Children = Children
-	end
-	(Children :: { [any] : boolean })[ChildProxy] = true
-end
-
-const function LinkIfProxied(RawValue : any, ParentProxy : any)
-	if type(RawValue) == "table" and ProxiesByRawTable[RawValue] ~= nil then
-		LinkParent(ProxiesByRawTable[RawValue], ParentProxy)
+const function LinkParent(Cp: any, Pp: any)
+	const Cm, Pm =
+		if Pp ~= nil and Cp ~= Pp then getmetatable(Cp) :: Meta? else nil,
+		if Pp ~= nil then getmetatable(Pp) :: Meta? else nil
+	if Cm ~= nil and Pm ~= nil then
+		const Parents, Children = Cm.Parents or {}, Pm.Children or {}
+		Cm.Parents, Parents[Pp], Pm.Children, Children[Cp] = Parents, true, Children, true
 	end
 end
-
-local ReadProxyKey : (Proxy : any, Key : any) -> any
-local WriteProxyKey : (Proxy : any, Key : any, Value : any) -> ()
-local IterateProxy : (Proxy : any) -> ...any
-local GetProxyLength : (Proxy : any) -> number
-
-const function DestroyProxy(Proxy : any, PriorVisits : { [any] : boolean }?)
-	local Target = RawTablesByProxy[Proxy]
-	if Target == nil then
+const function LinkIfProxied(Rv: any, Pp: any)
+	if type(Rv) == "table" and ProxyCache[Rv] ~= nil then
+		LinkParent(ProxyCache[Rv], Pp)
+	end
+end
+const function DestroyProxy(Proxy: any, Visited: { [any]: boolean }?)
+	const Target, Seen = ProxyToRaw[Proxy], Visited or {}
+	if Target == nil or Seen[Proxy] then
 		return
 	end
-	local Visited = PriorVisits or {}
-	if Visited[Proxy] then
-		return
+	Seen[Proxy] = true
+	const MetaLocal = getmetatable(Proxy) :: Meta
+	if ProxyCache[Target] == Proxy then
+		ProxyCache[Target] = nil
 	end
-	Visited[Proxy] = true
-
-	local Metadata = getmetatable(Proxy) :: StoreMetadata
-	if ProxiesByRawTable[Target] == Proxy then
-		ProxiesByRawTable[Target] = nil
-	end
-	RawTablesByProxy[Proxy] = nil
-	RegisterResource(Proxy, nil)
+	ProxyToRaw[Proxy] = nil
+	Register(Proxy, nil)
 	setmetatable(Proxy, nil)
-
-	local Parents = Metadata.Parents
-	if Parents then
-		Metadata.Parents = nil
-		for ParentProxy in Parents do
-			local ParentMetadata = getmetatable(ParentProxy) :: StoreMetadata?
-			if ParentMetadata and ParentMetadata.Children then
-				ParentMetadata.Children[Proxy] = nil
+	if MetaLocal.Parents then
+		for Pp in MetaLocal.Parents do
+			const Pm = getmetatable(Pp) :: Meta?
+			const PCh: any = if Pm ~= nil then Pm.Children else nil
+			if PCh ~= nil then
+				PCh[Proxy] = nil
 			end
 		end
+		MetaLocal.Parents = nil
 	end
-	local Children = Metadata.Children
-	if Children then
-		Metadata.Children = nil
-		for ChildProxy in Children do
-			local ChildMetadata = getmetatable(ChildProxy) :: StoreMetadata?
-			if ChildMetadata then
-				local ChildParents = ChildMetadata.Parents
-				if ChildParents then
-					ChildParents[Proxy] = nil
+	if MetaLocal.Children then
+		const Ch = MetaLocal.Children
+		MetaLocal.Children = nil
+		for Cp in Ch do
+			const Cm = getmetatable(Cp) :: Meta?
+			if Cm then
+				if Cm.Parents then
+					Cm.Parents[Proxy] = nil
 				end
-				if not IsRootReachable(ChildProxy) then
-					DestroyProxy(ChildProxy, Visited)
+				if not IsRootReachable(Cp) then
+					DestroyProxy(Cp, Seen)
 				end
 			end
 		end
 	end
-	local Nodes = Metadata.Nodes
-	for _, Record in Nodes do
-		DestroyNode(Record)
+	for _, Count in MetaLocal.Nodes do
+		DetachPrune(Count)
+		DestroyNode(Count)
 	end
-	table.clear(Nodes)
+	table.clear(MetaLocal.Nodes)
+	if MetaLocal.Absent ~= nil then
+		for _, Count in MetaLocal.Absent do
+			DisposeRawSignal(Count)
+		end
+		table.clear(MetaLocal.Absent)
+		MetaLocal.Absent = nil
+	end
+	MetaLocal.Tracker, MetaLocal.LenTracker = DropNode(MetaLocal.Tracker), DropNode(MetaLocal.LenTracker)
 end
-
-const function DisposeRootProxy(Proxy : any)
-	DestroyProxy(Proxy)
+const function DestroyOrphan(Value: any)
+	const P = if type(Value) == "table" then ProxyCache[Value] else nil
+	if P ~= nil and not IsRootReachable(P) then
+		DestroyProxy(P)
+	end
 end
-
-const function CreateProxy<ValueType>(Target : ValueType, ParentProxy : any?) : ValueType
-	local RawTarget : any = Target
-	local Cached = ProxiesByRawTable[RawTarget]
+const function HookUnobservedPrune(MetaLocal: Meta, KeyLocal: any, Node: any)
+	const Nodes, Target = MetaLocal.Nodes, MetaLocal.Target
+	PruneHooked[Node] = PruneWhenUnobserved(Node, function()
+		DetachPrune(Node)
+		if rawget(Target, KeyLocal) == nil and Nodes[KeyLocal] == Node then
+			PruneNode(Nodes, KeyLocal, Node)
+		end
+	end)
+end
+const function CreateProxy<T>(Target: T, ParentProxy: any?): T
+	const RawTarget: any = Target
+	const Cached = ProxyCache[RawTarget]
 	if Cached then
 		if ParentProxy ~= nil then
 			LinkParent(Cached, ParentProxy)
 		else
-			local CachedMetadata = getmetatable(Cached) :: StoreMetadata?
-			if CachedMetadata ~= nil then
-				local WasRoot = CachedMetadata.Root
-				CachedMetadata.Root = true
-				if not WasRoot and GetCurrentOwner() ~= nil then
-					RegisterCleanup(Cached)
+			const Cm = getmetatable(Cached) :: Meta?
+			if Cm ~= nil and not Cm.Root then
+				Cm.Root = true
+				if GetOwner() ~= nil then
+					Cleanup(Cached)
 				end
 			end
 		end
 		return Cached
 	end
-
-	local Nodes : { [any] : Graph.Node<any> } = {}
-	local Metadata : StoreMetadata = {
-		__index = ReadProxyKey,
-		__newindex = WriteProxyKey,
-		__iter = IterateProxy,
-		__len = GetProxyLength,
+	const MetaLocal: Meta = {
+		__index = Index,
+		__newindex = Newindex,
+		__iter = Iter,
+		__len = Length,
 		Target = RawTarget,
-		Nodes = Nodes,
-		Proxy = nil,
-		Parents = nil,
-		Children = nil,
+		Nodes = {},
 		Root = ParentProxy == nil,
 	}
-	local Proxy : any = setmetatable({}, Metadata)
-	Metadata.Proxy = Proxy
-
-	ProxiesByRawTable[RawTarget] = Proxy
-	RawTablesByProxy[Proxy] = RawTarget
-	RegisterResource(Proxy, DisposeRootProxy)
-
+	const Proxy: any = setmetatable({}, MetaLocal)
+	MetaLocal.Proxy, ProxyCache[RawTarget], ProxyToRaw[Proxy] = Proxy, Proxy, RawTarget
+	Register(Proxy, DestroyProxy :: any)
 	if ParentProxy ~= nil then
 		LinkParent(Proxy, ParentProxy)
-	elseif GetCurrentOwner() ~= nil then
-		RegisterCleanup(Proxy)
+	elseif GetOwner() ~= nil then
+		Cleanup(Proxy)
 	end
-
 	return Proxy
 end
-
-const function TeardownDisplaced(ParentProxy : any, Target : { [any] : any }, Displaced : any)
-	if type(Displaced) ~= "table" then
+const function TeardownDisplaced(
+	ParentProxy: any,
+	Target: { [any]: any },
+	Displaced: any,
+	Retained: { [any]: boolean }?
+)
+	const Dp = if type(Displaced) == "table" then ProxyCache[Displaced] else nil
+	if Dp == nil or (Retained ~= nil and Retained[Displaced]) then
 		return
+	elseif Retained == nil then
+		for _, Value in Target do
+			if Value == Displaced then
+				return
+			end
+		end
 	end
-	local DisplacedProxy = ProxiesByRawTable[Displaced]
-	if DisplacedProxy == nil then
-		return
+	const Pm, Cm = getmetatable(ParentProxy) :: Meta?, getmetatable(Dp) :: Meta?
+	const PCh: any = if Pm ~= nil then Pm.Children else nil
+	if PCh ~= nil then
+		PCh[Dp] = nil
 	end
-	for _, Value in Target do
-		if Value == Displaced then
+	if Cm then
+		if Cm.Parents then
+			Cm.Parents[ParentProxy] = nil
+		end
+		if not IsRootReachable(Dp) then
+			DestroyProxy(Dp)
+		end
+	end
+end
+const function SetKeyValue(MetaLocal: Meta, KeyLocal: any, ValueLocal: any)
+	const Nodes = MetaLocal.Nodes
+	local Node: any = Nodes[KeyLocal]
+	if Node == nil then
+		const Absent = MetaLocal.Absent
+		if Absent == nil or ValueLocal == nil or Absent[KeyLocal] == nil then
 			return
 		end
+		Node, Absent[KeyLocal] = WrapSignal(Absent[KeyLocal]), nil
+		Nodes[KeyLocal] = Node
 	end
-	local ParentMetadata = getmetatable(ParentProxy) :: StoreMetadata?
-	if ParentMetadata and ParentMetadata.Children then
-		ParentMetadata.Children[DisplacedProxy] = nil
-	end
-	local ChildMetadata = getmetatable(DisplacedProxy) :: StoreMetadata?
-	if ChildMetadata then
-		if ChildMetadata.Parents then
-			ChildMetadata.Parents[ParentProxy] = nil
+	SetValue(Node, ValueLocal)
+	if ValueLocal ~= nil or not IsObservedOrTracking(Node) then
+		DetachPrune(Node)
+		if ValueLocal == nil then
+			PruneNode(Nodes, KeyLocal, Node)
 		end
-		if not IsRootReachable(DisplacedProxy) then
-			DestroyProxy(DisplacedProxy)
-		end
+	elseif PruneHooked[Node] == nil then
+		HookUnobservedPrune(MetaLocal, KeyLocal, Node)
 	end
 end
-
-const function SetKeyValue(Nodes : { [any] : any }, Key : any, Record : any, Value : any)
-	SetNodeValue(Record, Value)
-	if Value == nil and not IsTrackingCalculation() and GetCurrentOwner() == nil and not HasObservers(Record) then
-		Nodes[Key] = nil
-		DestroyNode(Record)
-	end
-end
-
-const function FireTracker(Nodes : { [any] : any }, Target : { [any] : any })
-	local Tracker = Nodes[StoreSymbol]
-	if Tracker then
-		SetNodeValue(Tracker, Target, true)
-	end
-end
-
-const function ResynchronizeIndices(Nodes : { [any] : any }, Target : { [any] : any }, From : number, Destination : number)
-	for Index = From, Destination do
-		local Record = Nodes[Index]
-		if Record then
-			SetNodeValue(Record, Target[Index])
+const function ResyncIndices(MetaLocal: Meta, From: number, To: number, IncludeLen: boolean)
+	const Nodes, Absent, Target = MetaLocal.Nodes, MetaLocal.Absent, MetaLocal.Target
+	if next(Nodes) ~= nil or (Absent ~= nil and next(Absent) ~= nil) then
+		for I = From, To do
+			if Nodes[I] ~= nil or (Absent ~= nil and Absent[I] ~= nil) then
+				SetKeyValue(MetaLocal, I, Target[I])
+			end
 		end
 	end
+	NotifyTrackers(MetaLocal, IncludeLen)
 end
 
-const function ReadTracker(Metadata : StoreMetadata) : { [any] : any }
-	local Target = Metadata.Target
-	local Nodes = Metadata.Nodes
-
-	local Tracker = Nodes[StoreSymbol]
-	if not Tracker then
-		Tracker = CreateState(Target)
-		Nodes[StoreSymbol] = Tracker
+@native
+function Index(Proxy: any, KeyLocal: any): any
+	if KeyLocal == nil or KeyLocal ~= KeyLocal then
+		return nil
 	end
-	GetNodeValue(Tracker)
-
-	return Target
-end
-
-const function ValidatePosition(Position : any, MaximumPosition : number) : number
-	if type(Position) ~= "number" then
-		error(`Position must be a number, got {typeof(Position)}`, 3)
-	elseif Position ~= math.floor(Position) or Position < 1 or Position > MaximumPosition then
-		error(`Position {Position} out of range [1, {MaximumPosition}]`, 3)
-	end
-	return Position
-end
-
-function ReadProxyKey(Proxy : any, Key : any) : any
-	local Metadata : StoreMetadata = getmetatable(Proxy)
-	local Value = rawget(Metadata.Target, Key)
-
-	if IsTrackingCalculation() then
-		local Nodes = Metadata.Nodes
-		local Record = Nodes[Key]
-		if Record == nil then
-			Record = CreateState(Value)
-			Nodes[Key] = Record
+	const MetaLocal: Meta = getmetatable(Proxy)
+	const ValueLocal = rawget(MetaLocal.Target, KeyLocal)
+	if IsTracking() then
+		const Nodes = MetaLocal.Nodes
+		local Node: any = Nodes[KeyLocal]
+		if Node == nil then
+			const Absent = MetaLocal.Absent
+			if ValueLocal == nil and not IsLiveTracking() then
+				const Map: { [any]: any } = Absent or setmetatable({}, WEAK_V) :: any
+				const Raw = Map[KeyLocal] or RawSignal(nil)
+				MetaLocal.Absent, Map[KeyLocal] = Map, Raw
+				RawSignalGet(Raw)
+				return nil
+			end
+			Node = if Absent ~= nil and Absent[KeyLocal] ~= nil then WrapSignal(Absent[KeyLocal]) else NewValue(ValueLocal)
+			if Absent ~= nil then
+				Absent[KeyLocal] = nil
+			end
+			Nodes[KeyLocal] = Node
 		end
-		GetNodeValue(Record)
+		if ValueLocal == nil and PruneHooked[Node] == nil and (IsObserved(Node) or IsLiveTracking()) then
+			HookUnobservedPrune(MetaLocal, KeyLocal, Node)
+		end
+		Get(Node)
 	end
-
-	if IsPlainMutableTable(Value) then
-		return CreateProxy(Value, Proxy)
+	if IsPlainMutable(ValueLocal) then
+		const Cached = ProxyCache[ValueLocal]
+		if Cached ~= nil then
+			if MetaLocal.Children == nil or not MetaLocal.Children[Cached] then
+				LinkParent(Cached, Proxy)
+			end
+			return Cached
+		end
+		return CreateProxy(ValueLocal, Proxy)
 	end
-	return Value
+	return ValueLocal
 end
-
-function WriteProxyKey(Proxy : any, Key : any, NewValue : any)
-	local Metadata : StoreMetadata = getmetatable(Proxy)
-	local Target = Metadata.Target
-	local RawValue = GetRawStoreValue(NewValue)
-	local OldValue = rawget(Target, Key)
-	if OldValue == RawValue and type(RawValue) ~= "table" then
+@native
+function Newindex(Proxy: any, KeyLocal: any, NewVal: any)
+	const MetaLocal: Meta = getmetatable(Proxy)
+	const Target, IsNewTable = MetaLocal.Target, type(NewVal) == "table"
+	const RawValue, OldValue = if IsNewTable then ProxyToRaw[NewVal] or NewVal else NewVal, rawget(Target, KeyLocal)
+	if OldValue == RawValue or (OldValue ~= OldValue and RawValue ~= RawValue) then
 		return
 	end
-
-	rawset(Target, Key, RawValue)
-	LinkIfProxied(RawValue, Proxy)
+	const CheckLen = MetaLocal.LenTracker ~= nil
+		and (OldValue == nil or RawValue == nil)
+		and type(KeyLocal) == "number"
+		and KeyLocal >= 1
+		and KeyLocal % 1 == 0
+	const OldLen = if CheckLen then #Target else 0
+	rawset(Target, KeyLocal, RawValue)
+	if IsNewTable then
+		LinkIfProxied(RawValue, Proxy)
+	end
 	if type(OldValue) == "table" and OldValue ~= RawValue then
 		TeardownDisplaced(Proxy, Target, OldValue)
 	end
-
-	local Nodes = Metadata.Nodes
-	local Record = Nodes[Key]
-	if Record ~= nil then
-		SetKeyValue(Nodes, Key, Record, RawValue)
-	end
-
-	FireTracker(Nodes, Target)
+	SetKeyValue(MetaLocal, KeyLocal, RawValue)
+	NotifyTrackers(MetaLocal, CheckLen and #Target ~= OldLen)
+end
+const function NextProxy(MetaLocal: Meta, Key: any): (any, any)
+	const KeyLocal, ValueLocal = next(MetaLocal.Target, Key)
+	return KeyLocal, if IsPlainMutable(ValueLocal) then CreateProxy(ValueLocal, MetaLocal.Proxy) else ValueLocal
+end
+function Iter(Proxy: any)
+	const MetaLocal: Meta = getmetatable(Proxy)
+	ReadMetaTracker(MetaLocal, "Tracker")
+	return NextProxy, MetaLocal
+end
+function Length(Proxy: any): number
+	return #ReadMetaTracker(getmetatable(Proxy), "LenTracker")
 end
 
-const function NextProxy(Metadata : StoreMetadata, KeyValue : any) : (any, any)
-	local Key, Value = next(Metadata.Target, KeyValue)
-	if IsPlainMutableTable(Value) then
-		return Key, CreateProxy(Value, Metadata.Proxy)
-	end
-	return Key, Value
-end
-
-function IterateProxy(Proxy : any)
-	local Metadata : StoreMetadata = getmetatable(Proxy)
-	ReadTracker(Metadata)
-	return NextProxy, Metadata
-end
-
-function GetProxyLength(Proxy : any) : number
-	return #ReadTracker(getmetatable(Proxy))
-end
-
-local Store = {}
-
-function Store.New<ValueType>(InitialState : ValueType) : ValueType
-	local PropertyState : any = InitialState
-	assert(type(PropertyState) == "table", "Store initialState must be a table")
-	if RawTablesByProxy[PropertyState] ~= nil then
-		return PropertyState
-	end
-	return CreateProxy(PropertyState)
-end
-
-function Store.Destroy<ValueType>(Proxy : ValueType)
+--[[
+Array mutation (`insert`, `remove`, `move`), snapshot diffing (`reconcile`), unwrapping (`unwrap`), and teardown
+(`Destroy`) for [`Interfacer.CreateStore`](https://flux.kohl.gg/guide/concepts/stores) proxies.
+]]
+const Store = {}
+--[[
+Tears down a store and all of its nested proxies. Disposes their per-key nodes via
+[`Interfacer.Dispose`](https://flux.kohl.gg/api/Interfacer#dispose) and leaves the raw backing table intact.
+]]
+function Store.Destroy<T>(Proxy: T & {})
 	DestroyProxy(Proxy)
 end
-
-function Store.Unwrap<ValueType>(Proxy : ValueType) : ValueType
-	return (RawTablesByProxy[Proxy] or Proxy) :: ValueType
+--[[
+Returns the raw, unproxied backing table of a store for untracked reads or serialization.
+]]
+function Store.Unwrap<T>(Proxy: T & {}): T
+	return (ProxyToRaw[Proxy] or Proxy) :: T
 end
-
-function Store.Insert(Proxy : any, PositionOrValue : any, Value : any?)
-	local Target = RawTablesByProxy[Proxy]
-	if not Target then
-		if Value == nil then
-			table.insert(Proxy, PositionOrValue)
-		else
-			table.insert(Proxy, PositionOrValue, Value)
+--[[
+Inserts a value into a store array (appending with 2 arguments, or inserting at `pos` with 3) and notifies length and
+index observers.
+]]
+Store.Insert = (
+	function(Proxy: any, ...: any)
+		const Argc, Target = select("#", ...), ProxyToRaw[Proxy]
+		if not Target then
+			if Argc <= 1 then
+				table.insert(Proxy, (...))
+			else
+				const P, Value = ...
+				table.insert(Proxy, P, Value)
+			end
+			return
 		end
-		return
+		const PrevLen = #Target
+		local Pos: number, Val: any = PrevLen + 1, ...
+		if Argc > 1 then
+			const P, Value = ...
+			Pos, Val = ValidatePos(P, PrevLen + 1), Value
+		end
+		const Rv = ToRaw(Val)
+		table.insert(Target, Pos, Rv)
+		LinkIfProxied(Rv, Proxy)
+		ResyncIndices(getmetatable(Proxy), Pos, math.max(#Target, PrevLen + 1), true)
 	end
-
-	local Position : number
-	local CurrentValue : any
-	if Value == nil then
-		Position = #Target + 1
-		CurrentValue = PositionOrValue
-	else
-		Position = ValidatePosition(PositionOrValue, #Target + 1)
-		CurrentValue = Value
-	end
-
-	local RawValue = GetRawStoreValue(CurrentValue)
-	table.insert(Target, Position, RawValue)
-	LinkIfProxied(RawValue, Proxy)
-
-	local Nodes = (getmetatable(Proxy) :: StoreMetadata).Nodes
-	ResynchronizeIndices(Nodes, Target, Position, #Target)
-	FireTracker(Nodes, Target)
-end
-
-function Store.Remove(Proxy : any, Position : number?) : any
-	local Target = RawTablesByProxy[Proxy]
+) :: (<T>(proxy: { T }, value: T) -> ()) & (<T>(proxy: { T }, pos: number, value: T) -> ())
+--[[
+Removes and returns the element at `pos` (defaults to the last element) from a store array and notifies length and
+index observers.
+]]
+function Store.Remove<T>(Proxy: { T }, Pos: number?): T?
+	const Target = ProxyToRaw[Proxy]
 	if not Target then
-		return table.remove(Proxy, Position)
+		return table.remove(Proxy, Pos)
 	end
-
-	local Length = #Target
-	if Position ~= nil then
-		ValidatePosition(Position, Length)
+	const LengthLocal = #Target
+	if Pos ~= nil then
+		ValidatePos(Pos, LengthLocal)
 	end
-	if Length == 0 then
+	if LengthLocal == 0 then
 		return nil
 	end
-
-	local RemovalIndex = Position or Length
-	local Removed = table.remove(Target, RemovalIndex)
-
+	const Idx = Pos or LengthLocal
+	const Removed = table.remove(Target, Idx)
 	TeardownDisplaced(Proxy, Target, Removed)
-
-	local Nodes = (getmetatable(Proxy) :: StoreMetadata).Nodes
-	ResynchronizeIndices(Nodes, Target, RemovalIndex, Length - 1)
-	local TailRecord = Nodes[Length]
-	if TailRecord then
-		SetKeyValue(Nodes, Length, TailRecord, nil)
-	end
-
-	FireTracker(Nodes, Target)
+	ResyncIndices(getmetatable(Proxy :: any), Idx, LengthLocal, true)
 	return Removed
 end
-
-function Store.Move(Proxy : any, From : number, Destination : number)
-	local Target = RawTablesByProxy[Proxy]
+--[[
+Moves the element at 1-based index `from` to `to` in one tracked step without tearing down nested item proxies.
+]]
+function Store.Move<T>(Proxy: { T }, From: number, To: number)
+	const Target = ProxyToRaw[Proxy]
 	if not Target then
-		table.insert(Proxy, Destination, table.remove(Proxy, From))
+		table.insert(Proxy, To, table.remove(Proxy, From) :: T)
 		return
 	end
-
-	local Length = #Target
-	ValidatePosition(From, Length)
-	ValidatePosition(Destination, Length)
-	if From == Destination then
-		return
-	end
-
-	table.insert(Target, Destination, table.remove(Target, From))
-
-	local Nodes = (getmetatable(Proxy) :: StoreMetadata).Nodes
-	ResynchronizeIndices(Nodes, Target, math.min(From, Destination), math.max(From, Destination))
-	FireTracker(Nodes, Target)
-end
-
-const function IsArrayLike(Values : { [any] : any }) : boolean
-	return rawget(Values, 1) ~= nil
-end
-
-const function IsArrayIndex(Key : any, ArrayLength : number) : boolean
-	return type(Key) == "number" and Key >= 1 and Key <= ArrayLength and Key == math.floor(Key)
-end
-
-local ReconcileTable : (
-	Proxy : any,
-	Target : { [any] : any },
-	NewData : { [any] : any },
-	ReconcileKey : string?,
-	Visited : { [any] : boolean }?
-) -> ()
-
-const function DestroyOrphanedProxy(RawValue : any)
-	if type(RawValue) == "table" then
-		local CachedProxy = ProxiesByRawTable[RawValue]
-		if CachedProxy ~= nil and not IsRootReachable(CachedProxy) then
-			DestroyProxy(CachedProxy)
-		end
+	const LengthLocal = #Target
+	ValidatePos(From, LengthLocal)
+	ValidatePos(To, LengthLocal)
+	if From ~= To then
+		table.insert(Target, To, table.remove(Target, From))
+		ResyncIndices(getmetatable(Proxy :: any), math.min(From, To), math.max(From, To), false)
 	end
 end
 
-const function SynchronizeRawValue(
-	PreviousValue : { [any] : any },
-	NewData : { [any] : any },
-	ReconcileKey : string?,
-	Visited : { [any] : boolean }
-)
-	if Visited[PreviousValue] then
-		return
-	end
-	Visited[PreviousValue] = true
-	for Field, PreviousFieldValue in PreviousValue do
-		if rawget(NewData, Field) == nil then
-			PreviousValue[Field] = nil
-			DestroyOrphanedProxy(PreviousFieldValue)
-		end
-	end
-	for Field, Value in NewData do
-		local NewRawValue = GetRawStoreValue(Value)
-		local OldFieldValue = rawget(PreviousValue, Field)
-		if type(OldFieldValue) == "table" and IsPlainMutableTable(OldFieldValue) and IsPlainMutableTable(NewRawValue) then
-			local ChildProxy = ProxiesByRawTable[OldFieldValue]
-			if ChildProxy ~= nil then
-				ReconcileTable(ChildProxy, OldFieldValue, NewRawValue, ReconcileKey, Visited)
-			elseif OldFieldValue ~= NewRawValue then
-				SynchronizeRawValue(OldFieldValue, NewRawValue, ReconcileKey, Visited)
-			end
-		else
-			rawset(PreviousValue, Field, NewRawValue)
-			if OldFieldValue ~= NewRawValue then
-				DestroyOrphanedProxy(OldFieldValue)
-			end
-		end
-	end
-end
-
+local ReconcileTable: (any?, { [any]: any }, { [any]: any }, string?, { [any]: boolean }) -> ()
+@native
 const function ReconcileLeaf(
-	Proxy : any,
-	Target : { [any] : any },
-	Nodes : { [any] : any },
-	Key : any,
-	NewRawValue : any,
-	ReconcileKey : string?,
-	Visited : { [any] : boolean }
-) : boolean
-	local OldValue = rawget(Target, Key)
-	if OldValue == NewRawValue then
+	Proxy: any?,
+	MetaLocal: Meta?,
+	Target: { [any]: any },
+	KeyLocal: any,
+	RawNew: any,
+	Rk: string?,
+	Seen: { [any]: boolean }
+): boolean
+	const OldValue = rawget(Target, KeyLocal)
+	if OldValue == RawNew or (OldValue ~= OldValue and RawNew ~= RawNew) then
+		return false
+	elseif IsPlainMutable(OldValue) and IsPlainMutable(RawNew) then
+		ReconcileTable(ProxyCache[OldValue], OldValue, RawNew, Rk, Seen)
 		return false
 	end
-	if type(OldValue) == "table" and IsPlainMutableTable(OldValue) and IsPlainMutableTable(NewRawValue) then
-		local OldProxy = ProxiesByRawTable[OldValue]
-		if OldProxy ~= nil then
-			ReconcileTable(OldProxy, OldValue, NewRawValue, ReconcileKey, Visited)
-		else
-			SynchronizeRawValue(OldValue, NewRawValue, ReconcileKey, Visited)
+	rawset(Target, KeyLocal, RawNew)
+	if Proxy ~= nil then
+		if type(OldValue) == "table" then
+			TeardownDisplaced(Proxy, Target, OldValue)
 		end
-		return false
-	end
-	rawset(Target, Key, NewRawValue)
-	if type(OldValue) == "table" then
-		TeardownDisplaced(Proxy, Target, OldValue)
-	end
-	LinkIfProxied(NewRawValue, Proxy)
-	local Record = Nodes[Key]
-	if Record ~= nil then
-		SetKeyValue(Nodes, Key, Record, NewRawValue)
+		LinkIfProxied(RawNew, Proxy)
+		SetKeyValue(MetaLocal :: Meta, KeyLocal, RawNew)
+	else
+		DestroyOrphan(OldValue)
 	end
 	return true
 end
-
-const function ReconcileArray(
-	Proxy : any,
-	Target : { [any] : any },
-	NewData : { [any] : any },
-	Nodes : { [any] : any },
-	Visited : { [any] : boolean }
-) : (number, boolean)
-	local OldLength = #Target
-	local NewLength = #NewData
-	local Span = if OldLength > NewLength then OldLength else NewLength
-	local Structural = false
-
-	for Index = 1, Span do
-		Structural = ReconcileLeaf(Proxy, Target, Nodes, Index, GetRawStoreValue(rawget(NewData, Index)), nil, Visited) or Structural
-	end
-
-	return Span, Structural
-end
-
-const function NormalizeReconcileKey(KeyValue : any) : any
-	return if KeyValue ~= KeyValue then NotANumberKey else KeyValue
-end
-
-const function ReconcileArrayKeyed(
-	Proxy : any,
-	Target : { [any] : any },
-	NewData : { [any] : any },
-	Nodes : { [any] : any },
-	ReconcileKey : string,
-	Visited : { [any] : boolean }
-) : (number, boolean)
-	local OldLength = #Target
-	local NewLength = #NewData
-	local Span = if OldLength > NewLength then OldLength else NewLength
-	local Structural = false
-
-	local OldElements = table.create(Span)
-	local OldByKey : { [any] : any } = {}
-	for Index = 1, Span do
-		local Element = rawget(Target, Index)
-		if Element == nil then
-			continue
+@native
+const function ReconcilePrefixInPlace(
+	Target: { [any]: any },
+	NewData: { [any]: any },
+	Rk: string,
+	Span: number,
+	SeenKeys: { [any]: boolean },
+	Seen: { [any]: boolean }
+): number
+	for I = 1, Span do
+		const OldEl, RawNew = rawget(Target, I), ToRaw(rawget(NewData, I))
+		const SameRef = OldEl == RawNew
+		const CanInPlace = not SameRef and IsPlainMutable(OldEl) and IsPlainMutable(RawNew)
+		const Ko = if type(OldEl) == "table" then rawget(OldEl, Rk) else nil
+		if not SameRef and not (CanInPlace and Ko ~= nil and Ko == rawget(RawNew, Rk)) then
+			return I
 		end
-		OldElements[Index] = Element
-		if type(Element) == "table" then
-			local KeyValue = rawget(Element, ReconcileKey)
-			if KeyValue ~= nil then
-				OldByKey[NormalizeReconcileKey(KeyValue)] = Element
+		if Ko ~= nil then
+			const Ks = if Ko ~= Ko then NAN_KEY else Ko
+			if SeenKeys[Ks] then
+				return I
+			end
+			SeenKeys[Ks] = true
+		end
+		if CanInPlace then
+			ReconcileTable(ProxyCache[OldEl], OldEl, RawNew, Rk, Seen)
+		end
+	end
+	return Span + 1
+end
+@native
+const function IndexOldElements(
+	Target: { [any]: any },
+	Rk: string,
+	SplitAt: number,
+	Span: number,
+	OldElems: { [number]: any },
+	OldByKey: { [any]: any },
+	Matched: { [any]: boolean }
+)
+	for I = 1, Span do
+		const El = rawget(Target, I)
+		if I >= SplitAt and El ~= nil then
+			OldElems[I] = El
+		end
+		if type(El) == "table" then
+			if I < SplitAt then
+				Matched[El] = true
+			end
+			const Key = rawget(El, Rk)
+			if Key ~= nil then
+				OldByKey[if Key ~= Key then NAN_KEY else Key] = El
 			end
 		end
 	end
-
-	local Matched : { [any] : boolean } = {}
-	local SeenKeys : { [any] : boolean } = {}
-	for Index = 1, Span do
-		local NewRawValue = GetRawStoreValue(rawget(NewData, Index))
-
-		local Placed = NewRawValue
-		if IsPlainMutableTable(NewRawValue) then
-			local KeyValue = rawget(NewRawValue, ReconcileKey)
-			local Reuse
-			if KeyValue ~= nil then
-				local KeySlot = NormalizeReconcileKey(KeyValue)
-				if SeenKeys[KeySlot] then
-					ReportWarning(
-						`[Flux] Store.reconcile : duplicate key "{tostring(KeyValue)}" on field "{ReconcileKey}"; keys must be unique or the duplicate aliases one element`
+end
+@native
+const function TeardownUnmatched(
+	Proxy: any?,
+	Target: { [any]: any },
+	SplitAt: number,
+	Span: number,
+	OldElems: { [number]: any },
+	Matched: { [any]: boolean },
+	Retained: { [any]: boolean }
+)
+	local HasRetained = false
+	for I = SplitAt, Span do
+		const El = OldElems[I]
+		if type(El) ~= "table" or Matched[El] then
+			continue
+		end
+		if Proxy == nil then
+			DestroyOrphan(El)
+			continue
+		end
+		if not HasRetained then
+			HasRetained = true
+			for _, Value in Target do
+				if type(Value) == "table" then
+					Retained[Value] = true
+				end
+			end
+		end
+		TeardownDisplaced(Proxy, Target, El, Retained)
+	end
+end
+@native
+const function ReconcileArrayKeyed(
+	Proxy: any?,
+	MetaLocal: Meta?,
+	Target: { [any]: any },
+	NewData: { [any]: any },
+	Rk: string,
+	Seen: { [any]: boolean }
+): (number, boolean)
+	const OldLen, NewLen = #Target, #NewData
+	const Span = if OldLen > NewLen then OldLen else NewLen
+	KeyScratchDepth += 1
+	const Sc = KeyScratchPool[KeyScratchDepth]
+		or { OldElems = {}, OldByKey = {}, Matched = {}, SeenKeys = {}, Retained = {} }
+	KeyScratchPool[KeyScratchDepth] = Sc
+	const OldElems, OldByKey, Matched, SeenKeys, Retained =
+		Sc.OldElems, Sc.OldByKey, Sc.Matched, Sc.SeenKeys, Sc.Retained
+	local Structural = false
+	const SplitAt = if OldLen == NewLen then ReconcilePrefixInPlace(Target, NewData, Rk, Span, SeenKeys, Seen) else 1
+	if SplitAt > Span then
+		table.clear(SeenKeys)
+		KeyScratchDepth -= 1
+		return Span, false
+	end
+	IndexOldElements(Target, Rk, SplitAt, Span, OldElems, OldByKey, Matched)
+	for I = SplitAt, Span do
+		const RawNew = ToRaw(rawget(NewData, I))
+		local Placed = RawNew
+		if IsPlainMutable(RawNew) then
+			const Key = rawget(RawNew, Rk)
+			local Reuse: any = nil
+			if Key ~= nil then
+				const Ks = if Key ~= Key then NAN_KEY else Key
+				if SeenKeys[Ks] then
+					Warn(
+						`[Interfacer] Store.reconcile: duplicate key "{tostring(Key)}" on field "{Rk}"; keys must be unique or the duplicate aliases one element`
 					)
 				else
-					SeenKeys[KeySlot] = true
+					SeenKeys[Ks] = true
 				end
-				Reuse = OldByKey[KeySlot]
-			else
-				local PreviousValue : any = OldElements[Index]
-				if IsPlainMutableTable(PreviousValue) and rawget(PreviousValue, ReconcileKey) == nil then
-					Reuse = PreviousValue
-				end
+				Reuse = OldByKey[Ks]
+			elseif IsPlainMutable(OldElems[I]) and rawget(OldElems[I], Rk) == nil then
+				Reuse = OldElems[I]
 			end
-			if Reuse ~= nil and IsPlainMutableTable(Reuse) then
-				Matched[Reuse] = true
-				local ChildProxy = ProxiesByRawTable[Reuse]
-				if ChildProxy ~= nil then
-					ReconcileTable(ChildProxy, Reuse, NewRawValue, ReconcileKey, Visited)
-				else
-					SynchronizeRawValue(Reuse, NewRawValue, ReconcileKey, Visited)
+			if Reuse ~= nil and IsPlainMutable(Reuse) then
+				Matched[Reuse], Placed = true, Reuse
+				if Reuse ~= RawNew then
+					ReconcileTable(ProxyCache[Reuse], Reuse, RawNew, Rk, Seen)
 				end
-				Placed = Reuse
 			end
 		end
-
-		if rawget(Target, Index) ~= Placed then
+		if rawget(Target, I) ~= Placed then
 			Structural = true
-			rawset(Target, Index, Placed)
-			if Placed == NewRawValue then
-				LinkIfProxied(Placed, Proxy)
-			end
-			local Record = Nodes[Index]
-			if Record ~= nil then
-				SetKeyValue(Nodes, Index, Record, Placed)
+			rawset(Target, I, Placed)
+			if Proxy ~= nil then
+				if Placed == RawNew then
+					LinkIfProxied(Placed, Proxy)
+				end
+				SetKeyValue(MetaLocal :: Meta, I, Placed)
 			end
 		end
 	end
-
-	for Index = 1, Span do
-		local Element = OldElements[Index]
-		if type(Element) == "table" and not Matched[Element] then
-			TeardownDisplaced(Proxy, Target, Element)
-		end
-	end
-
+	TeardownUnmatched(Proxy, Target, SplitAt, Span, OldElems, Matched, Retained)
+	ClearScratch(Sc)
+	KeyScratchDepth -= 1
 	return Span, Structural
 end
-
+@native
 function ReconcileTable(
-	Proxy : any,
-	Target : { [any] : any },
-	NewData : { [any] : any },
-	ReconcileKey : string?,
-	Visited : { [any] : boolean }?
+	Proxy: any?,
+	Target: { [any]: any },
+	NewData: { [any]: any },
+	Rk: string?,
+	Seen: { [any]: boolean }
 )
-	local PriorVisits = Visited or {}
-	if PriorVisits[Target] then
+	if Seen[Target] then
 		return
 	end
-	PriorVisits[Target] = true
-	local Nodes = (getmetatable(Proxy) :: StoreMetadata).Nodes
-	local Structural = false
-
-	local ArrayLength = 0
-	if IsArrayLike(Target) or IsArrayLike(NewData) then
-		if ReconcileKey ~= nil then
-			ArrayLength, Structural = ReconcileArrayKeyed(Proxy, Target, NewData, Nodes, ReconcileKey, PriorVisits)
-		else
-			ArrayLength, Structural = ReconcileArray(Proxy, Target, NewData, Nodes, PriorVisits)
+	Seen[Target] = true
+	const MetaLocal: Meta? = if Proxy ~= nil then getmetatable(Proxy) :: Meta else nil
+	const LenTracker = if MetaLocal ~= nil then MetaLocal.LenTracker else nil
+	const OldLen = if LenTracker ~= nil then #Target else 0
+	local Structural, ArrayLen = false, 0
+	if rawget(Target, 1) ~= nil or rawget(NewData, 1) ~= nil then
+		if Rk ~= nil then
+			ArrayLen, Structural = ReconcileArrayKeyed(Proxy, MetaLocal, Target, NewData, Rk, Seen)
+		elseif Proxy ~= nil then
+			ArrayLen = math.max(#Target, #NewData)
+			for I = 1, ArrayLen do
+				Structural = ReconcileLeaf(Proxy, MetaLocal, Target, I, ToRaw(rawget(NewData, I)), nil, Seen) or Structural
+			end
 		end
 	end
-
-	for Key, NewValue in NewData do
-		if IsArrayIndex(Key, ArrayLength) then
-			continue
+	for KeyLocal, NewVal in NewData do
+		if not IsArrayIdx(KeyLocal, ArrayLen) and rawget(Target, KeyLocal) ~= NewVal then
+			Structural = ReconcileLeaf(Proxy, MetaLocal, Target, KeyLocal, ToRaw(NewVal), Rk, Seen) or Structural
 		end
-		Structural = ReconcileLeaf(Proxy, Target, Nodes, Key, GetRawStoreValue(NewValue), ReconcileKey, PriorVisits) or Structural
 	end
-
-	for Key in Target do
-		if IsArrayIndex(Key, ArrayLength) then
-			continue
-		end
-		if rawget(NewData, Key) == nil then
+	for KeyLocal in Target do
+		if not IsArrayIdx(KeyLocal, ArrayLen) and rawget(NewData, KeyLocal) == nil then
 			Structural = true
-			ReconcileLeaf(Proxy, Target, Nodes, Key, nil, ReconcileKey, PriorVisits)
+			ReconcileLeaf(Proxy, MetaLocal, Target, KeyLocal, nil, Rk, Seen)
 		end
 	end
-
-	if Structural then
-		FireTracker(Nodes, Target)
+	if Structural and MetaLocal ~= nil then
+		NotifyTrackers(MetaLocal, LenTracker ~= nil and #Target ~= OldLen)
 	end
 end
-
-function Store.Reconcile<ValueType>(Proxy : ValueType, NewData : ValueType, Key : string?) : ValueType
-	local Target = RawTablesByProxy[Proxy]
+--[[
+Diffs `newData` into `proxy` in place so only changed leaf nodes fire and unchanged nested proxies stay intact. Pass
+`key` to match array elements by `element[key]` instead of array index.
+]]
+function Store.Reconcile<T>(Proxy: T & {}, NewData: T, KeyLocal: string?): T
+	const Target = ProxyToRaw[Proxy]
 	assert(Target ~= nil, "Store.reconcile expects a store proxy")
 	assert(type(NewData) == "table", "Store.reconcile newData must be a table")
-
-	local NewRawValue : { [any] : any } = GetRawStoreValue(NewData)
-	ReconcileTable(Proxy, Target, NewRawValue, Key)
+	SeenDepth += 1
+	const Seen, PrevKeyDepth = SeenPool[SeenDepth] or {}, KeyScratchDepth
+	SeenPool[SeenDepth] = Seen
+	const Succeeded, Failure = (pcall :: (...any) -> (boolean, any))(ReconcileTable, Proxy, Target, ToRaw(NewData), KeyLocal, Seen)
+	while KeyScratchDepth > PrevKeyDepth do
+		ClearScratch(KeyScratchPool[KeyScratchDepth])
+		KeyScratchDepth -= 1
+	end
+	table.clear(Seen)
+	SeenDepth -= 1
+	if not Succeeded then
+		error(Failure, 0)
+	end
 	return Proxy
 end
+return table.freeze({
+	Store = table.freeze(Store),
+	--[[
+	Wraps a plain table in a deep reactive proxy that tracks each read key, nested table, and array length
+	independently. Values that already have a metatable (such as Interfacer nodes or class instances) stay untouched, and
+	dormant or lazy computed reads of absent keys do not re-run on writes to unrelated keys.
 
-return table.freeze(Store)
+	```luau
+	const state = Interfacer.CreateStore({ player = { hp = 100 } })
+	state.player.hp = 90
+	```
+	]]
+	New = function<T>(InitialState: T & {}): T
+		const State: any = InitialState
+		assert(type(State) == "table", "Store initialState must be a table")
+		return CreateProxy(ProxyToRaw[State] or State)
+	end,
+})

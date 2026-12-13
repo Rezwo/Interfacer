@@ -1,7 +1,7 @@
 --!strict
 const Interfacer = require("../src")
 const Depth = 24000
-const Source = Interfacer.State(0)
+const Source = Interfacer.Signal(0)
 local Calculations = 0
 local Tail : Interfacer.Node<number> = Source
 for Index = 1, Depth do
@@ -20,7 +20,7 @@ assert(Calculations == Depth * 2, "one calculation per changed link")
 assert(Tail:Get() == Depth + 20 and Calculations == Depth * 2, "warm read is cached")
 print("DEEP DORMANT PASS", Depth, Calculations)
 
-const AccumulatorSource = Interfacer.State(2)
+const AccumulatorSource = Interfacer.Signal(2)
 const Accumulator = Interfacer.Computed(function(PreviousValue : number?) : number
 	return (PreviousValue or 0) + AccumulatorSource:Get()
 end)
@@ -31,7 +31,7 @@ Accumulator:Destroy()
 AccumulatorSource:Destroy()
 
 const Failure = { Reason = "not ready" }
-const Untracked = Interfacer.State(0)
+const Untracked = Interfacer.Signal(0)
 local Ready = false
 local Attempts = 0
 local Reset : (() -> ())? = nil
@@ -68,9 +68,9 @@ assert(Attempts == 3, "saved reset has no authority after disposal")
 Untracked:Destroy()
 print("COMPUTED PREVIOUS AND SAFE RESET PASS")
 
-const Branch = Interfacer.State(true)
-const Left = Interfacer.State(1)
-const Right = Interfacer.State(1)
+const Branch = Interfacer.Signal(true)
+const Left = Interfacer.Signal(1)
+const Right = Interfacer.Signal(1)
 local Reads = 0
 const Switched = Interfacer.Computed(function()
 	Reads += 1
@@ -87,7 +87,7 @@ Right:Update()
 assert(Switched:Get() == 2 and Reads == 4, "existing State Update forces invalidation")
 
 local OwnedRuns = 0
-const DisposalTrigger = Interfacer.State(false)
+const DisposalTrigger = Interfacer.Signal(false)
 local DisposeOwner : (() -> ())? = nil
 const DisposalOwner = Interfacer.Scope(function()
 	Interfacer.Effect(function()

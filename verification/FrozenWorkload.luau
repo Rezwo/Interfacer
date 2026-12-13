@@ -11,7 +11,7 @@ function Workload.Run(UI : any, _Framework : string, Size : number, Counted : bo
   local Start = if Counted then 0 else os.clock()
   local Owner = UI.Scope(function()
    for Index = 1, Size do
-    local Source = UI.State(0); Sources[Index] = Source; UI.Cleanup(Source)
+    local Source = UI.Signal(0); Sources[Index] = Source; UI.Cleanup(Source)
     local Target : any = if Counted then setmetatable({}, { __newindex = function(_Self, _Key, _Value) Writes += 1 end }) else {}
     Targets[Index] = Target
     local Memo = UI.Computed(function() if Counted then Calculations += 1 end; return tostring((Source() + Index) % 2) end)
@@ -38,3 +38,4 @@ function Workload.Run(UI : any, _Framework : string, Size : number, Counted : bo
  return Values, Counts
 end
 return Workload
+

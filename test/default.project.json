@@ -1,21 +1,15 @@
 {
-	"name": "Test Flux",
-	"emitLegacyScripts": false,
-	"tree": {
-		"$className": "DataModel",
-		"ReplicatedStorage": {
-			"Flux": {
-				"$path": "../src"
-			},
-			"sert": {
-				"$path": "sert.luau"
-			},
-			"Flux.spec": {
-				"$path": "spec.client.luau"
-			},
-			"Flux.unit": {
-				"$path": "unit"
-			}
-		}
-	}
+  "name": "Interfacer-Tests",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Interfacer": {
+        "$path": "../src"
+      },
+      "Interfacer.lib": {
+        "$path": "lib"
+      }
+    }
+  }
 }

@@ -1,7 +1,7 @@
 --!strict
 const Interfacer = require("../src")
-const Count = Interfacer.State(2)
-const Label = Interfacer.State("items")
+const Count = Interfacer.Signal(2)
+const Label = Interfacer.Signal("items")
 const Sources : { Interfacer.Node<number> | Interfacer.Node<string> } = { Count, Label }
 local Calls = 0
 const Read = Interfacer.On(Sources, function(Input : { number | string }, Previous : { number | string }?, PreviousResult : string?) : string

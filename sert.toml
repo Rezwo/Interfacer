@@ -1,0 +1,27 @@
+# sert, the shared test toolkit (github.com/kohltastrophe/sert): `python3 tools/sert.py <command>`.
+#
+#   fetch                       the pinned sert package into .sert/ (gitignored) and sert.lock
+#   run                         the headless suite ([test].specs)
+#   studio [--check]            the suite in a fresh, unattended Studio
+#   cloud                       the suite on Roblox Open Cloud Luau Execution
+#   lint / mutate               static checks, compile-time type tests, and mutation testing
+#   coverage [--min 90]         line coverage after `run --coverage`
+#
+# Work against a sert checkout: put `[override] sert = "../sert"` in sert.local.toml (gitignored).
+
+[sert]
+version = "0.4.0"
+
+[test]
+specs = ["test/**/*.spec.luau"]
+setup = "test/setup.luau"
+codegen = false
+
+
+[types]
+pass=["test/types"]
+fail=["test/types/fail"]
+
+[studio]
+project="test/default.project.json"
+specs=["test/**/*.spec.luau"]

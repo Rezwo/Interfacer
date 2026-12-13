@@ -6,7 +6,7 @@ const Overrides = { Width = 12, Visible = false }
 const Merged = Interfacer.Merge(Defaults, Overrides)
 assert(Merged.Width == 12 and Merged.Visible == false, "rightmost values override, including false")
 Overrides.Width = 20
-assert(Merged.Width == 20, "view reads current values")
+assert(Merged.Width == 12, "merged record is an immutable snapshot")
 local Count = 0
 for _, _ in Merged do
 	Count += 1

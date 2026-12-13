@@ -1,6 +1,7 @@
 --!strict
-const Interfacer = require("../src")
-const Compatibility = require("../src/Compatibility")
+const Environment = require("../test/lib/env")
+const Interfacer = Environment.Interfacer
+const Compatibility = require("../src/Compat")
 const MotionModule = require("../src/Motion")
 const Clock = Interfacer.Clock
 
@@ -121,3 +122,4 @@ if not WasManual then
 end
 assert(Failures == 0, tostring(Failures) .. " clock and motion cases failed")
 print("FLUX V052 CLOCK MOTION PASS")
+

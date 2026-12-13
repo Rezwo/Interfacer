@@ -1,0 +1,30 @@
+{
+  "name": "Test InterfacerInspect",
+  "emitLegacyScripts": false,
+  "tree": {
+    "$className": "DataModel",
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
+    },
+    "ReplicatedStorage": {
+      "Interfacer": {
+        "$path": "../../../src"
+      },
+      "sert": {
+        "$path": "../.sert/sert/src"
+      },
+      "InterfacerInspect.unit": {
+        "$path": "unit"
+      }
+    },
+    "TextChatService": {
+      "$properties": {
+        "ChatVersion": {
+          "Enum": 1
+        }
+      }
+    }
+  }
+}

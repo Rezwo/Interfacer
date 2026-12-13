@@ -2,7 +2,7 @@
 const Interfacer = require("../src")
 const Depth = 24000
 const HeavyDepth = 32
-const HeavySource = Interfacer.State(3)
+const HeavySource = Interfacer.Signal(3)
 local Heavy : Interfacer.Node<number> = HeavySource
 for Index = 1, HeavyDepth do
 	local Previous = Heavy
@@ -11,7 +11,7 @@ for Index = 1, HeavyDepth do
 	end)
 	assert(Heavy:Get() == Index + 3, "prime taller input")
 end
-const UseHeavy = Interfacer.State(false)
+const UseHeavy = Interfacer.Signal(false)
 local Tail = Interfacer.Computed(function()
 	return if UseHeavy:Get() then Heavy:Get() else 0
 end)

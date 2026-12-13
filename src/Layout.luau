@@ -1,700 +1,692 @@
 --!strict
+--!optimize 2
+--[[
+Layout instance helpers with reactive arguments: `padding`, `corner`, `stroke`, `list`, `grid`, `flex`, `scale`,
+`gradient`, `aspectRatio`, `sizeConstraint`, `textSizeConstraint`, and `shadow`. Each helper is exported directly on `Interfacer`.
 
-const Compatibility = require("./Compatibility")
+```luau
+Interfacer.New "Frame" { Interfacer.List { gap = 8, align = "center" }, Interfacer.Corner(12) }
+```
+]]
+
+const Compat = require("./Compat")
 const Edit = require("./Edit")
 const Graph = require("./Graph")
 
-local ConstructInstance = Edit.New
+const Construct: (className: string, props: Props) -> any = Edit._internal.Construct
+const CleanDir = Edit.Clean
+const Typeof, Warn = Compat.TypeOf, Compat.Warn
+const Computed, IsDynamic, IsNode, New = Graph.Computed, Graph._internal.IsDynamic, Graph.IsNode, Graph._internal.New
+const Read: (source: any) -> any = Graph.Read
 
-local Color3 = Compatibility.Color3
-local ColorSequence = Compatibility.ColorSequence
-local ColorSequenceKeypoint = Compatibility.ColorSequenceKeypoint
-local Enum = Compatibility.Enum
-local NumberSequence = Compatibility.NumberSequence
-local NumberSequenceKeypoint = Compatibility.NumberSequenceKeypoint
-local UDim = Compatibility.UDim
-local UDim2 = Compatibility.UDim2
-local Vector2 = Compatibility.Vector2
-local CompatibleTypeOf = Compatibility.TypeOf
-local ReportWarning = Compatibility.Warn
+--- @ignore
+type Props = { [any]: any }
+--- @ignore
+type EnumMap = { [string]: EnumItem }
+--- @ignore
+export type Reactive<T> = Graph.Reactive<T>
 
-local CreateComputed = Graph.Computed
-local IsDynamicValue = Graph.IsDynamic
-local IsReactiveNode = Graph.IsNode
-local CreateNode = Graph.New
-local ReadReactiveValue = Graph.Read
-
-type Properties = { [string] : any }
-
-type EnumMap = { [string] : EnumItem }
-
-export type Reactive<ValueType> = Graph.Reactive<ValueType>
+--[[
+Pixel or `UDim` length accepted by layout and padding helpers (`number` resolves as pixel offset).
+]]
 export type Length = number | UDim
+
+--[[
+Static or reactive `Length` accepted by layout helper properties.
+]]
 export type ReactiveLength = Reactive<number> | Reactive<UDim>
-export type Insets = { Top : number?, Bottom : number?, Left : number?, Right : number? }
-export type Align = "Start" | "Center" | "End"
-export type FlexAlign = Align | "SpaceBetween" | "SpaceAround" | "SpaceEvenly" | "Stretch" | "Fill" | "None"
-export type LineAlign = Align | "Stretch" | "Automatic"
-export type Direction = "Horizontal" | "Vertical"
-export type FlexMode = "Fill" | "Grow" | "Shrink" | "None" | "Custom"
 
-export type FlexConfiguration = {
-	Mode : Reactive<FlexMode | Enum.UIFlexMode>?,
-	Grow : Reactive<number>?,
-	Shrink : Reactive<number>?,
-	LineAlign : Reactive<LineAlign | Enum.ItemLineAlignment>?,
+--[[
+Static side-based inset table accepted by `Interfacer.Padding`.
+]]
+export type Insets = { Top: Length?, Bottom: Length?, Left: Length?, Right: Length?, x: Length?, y: Length? }
+
+--[[
+Short alignment keyword (`"start"`, `"center"`, or `"end"`) accepted by `Interfacer.List`, `Interfacer.Grid`, and `Interfacer.Flex`.
+]]
+export type Align = "start" | "center" | "end"
+
+--[[
+Extended flex alignment keyword accepted by `Interfacer.List`.
+]]
+export type FlexAlign = Align | "between" | "around" | "evenly" | "stretch" | "fill" | "none"
+
+--[[
+Line cross-axis alignment keyword accepted by `Interfacer.List` and `Interfacer.Flex`.
+]]
+export type LineAlign = Align | "stretch" | "automatic"
+
+--[[
+Layout axis direction (`"x"` or `"y"`) accepted by `Interfacer.List` and `Interfacer.Grid`.
+]]
+export type Direction = "x" | "y"
+
+--[[
+Flex sizing mode keyword accepted by `Interfacer.Flex`.
+]]
+export type FlexMode = "fill" | "grow" | "shrink" | "none" | "custom"
+
+--[[
+Configuration table for `Interfacer.Flex` (`UIFlexItem`).
+]]
+export type FlexConfig = {
+	Mode: Reactive<FlexMode | Enum.UIFlexMode>?,
+	Grow: Reactive<number>?,
+	Shrink: Reactive<number>?,
+	LineAlign: Reactive<LineAlign | Enum.ItemLineAlignment>?,
 }
 
+--[[
+Side-based static or reactive padding configuration table for `Interfacer.Padding` (`UIPadding`).
+]]
 export type PaddingSides = {
-	Top : ReactiveLength?,
-	Bottom : ReactiveLength?,
-	Left : ReactiveLength?,
-	Right : ReactiveLength?,
-	X : ReactiveLength?,
-	Y : ReactiveLength?,
+	Top: ReactiveLength?,
+	Bottom: ReactiveLength?,
+	Left: ReactiveLength?,
+	Right: ReactiveLength?,
+	x: ReactiveLength?,
+	y: ReactiveLength?,
 }
 
-export type ListConfiguration = {
-	Gap : ReactiveLength?,
-	Direction : Reactive<Direction | Enum.FillDirection>?,
-	Align : Reactive<FlexAlign>?,
-	Justify : Reactive<FlexAlign>?,
-	HorizontalAlign : Reactive<FlexAlign | Enum.HorizontalAlignment | Enum.UIFlexAlignment>?,
-	VerticalAlign : Reactive<FlexAlign | Enum.VerticalAlignment | Enum.UIFlexAlignment>?,
-	LineAlign : Reactive<LineAlign | Enum.ItemLineAlignment>?,
-	Wraps : Reactive<boolean>?,
+--[[
+Configuration table for `Interfacer.List` (`UIListLayout`).
+]]
+export type ListConfig = {
+	Gap: ReactiveLength?,
+	Direction: Reactive<Direction | Enum.FillDirection>?,
+	Align: Reactive<FlexAlign>?,
+	Justify: Reactive<FlexAlign>?,
+	HorizontalAlign: Reactive<FlexAlign | Enum.HorizontalAlignment | Enum.UIFlexAlignment>?,
+	VerticalAlign: Reactive<FlexAlign | Enum.VerticalAlignment | Enum.UIFlexAlignment>?,
+	LineAlign: Reactive<LineAlign | Enum.ItemLineAlignment>?,
+	Wraps: Reactive<boolean>?,
 }
 
-export type GridConfiguration = {
-	Cell : Reactive<number | Vector2 | UDim2>?,
-	Gap : Reactive<number | Vector2 | UDim2>?,
-	Fill : Reactive<Direction | Enum.FillDirection>?,
-	Align : Reactive<Align | Enum.HorizontalAlignment>?,
-	Justify : Reactive<Align | Enum.VerticalAlignment>?,
-	MaximumCells : Reactive<number>?,
+--[[
+Configuration table for `Interfacer.Grid` (`UIGridLayout`).
+]]
+export type GridConfig = {
+	Cell: Reactive<number | Vector2 | UDim2>?,
+	Gap: Reactive<number | Vector2 | UDim2>?,
+	Fill: Reactive<Direction | Enum.FillDirection>?,
+	Align: Reactive<Align | Enum.HorizontalAlignment | Enum.VerticalAlignment>?,
+	Justify: Reactive<Align | Enum.HorizontalAlignment | Enum.VerticalAlignment>?,
+	MaxCells: Reactive<number>?,
 }
 
-export type StrokeConfiguration = {
-	Thickness : Reactive<number>?,
-	Color : Reactive<Color3>?,
-	Transparency : Reactive<number>?,
-	Mode : Reactive<"Contextual" | "Border" | Enum.ApplyStrokeMode>?,
-	Joins : Reactive<"Round" | "Bevel" | "Miter" | Enum.LineJoinMode>?,
-	Position : Reactive<"Inner" | "Center" | "Outer" | Enum.BorderStrokePosition>?,
-	Offset : Reactive<number | UDim>?,
+--[[
+Configuration table for `Interfacer.Stroke` (`UIStroke`).
+]]
+export type StrokeConfig = {
+	Thickness: Reactive<number>?,
+	Color: Reactive<Color3>?,
+	Transparency: Reactive<number>?,
+	Mode: Reactive<"contextual" | "border" | Enum.ApplyStrokeMode>?,
+	Joins: Reactive<"round" | "bevel" | "miter" | Enum.LineJoinMode>?,
+	Position: Reactive<"inner" | "center" | "outer" | Enum.BorderStrokePosition>?,
+	Offset: Reactive<number | UDim>?,
+	Sizing: Reactive<"fixed" | "scaled" | Enum.StrokeSizingMode>?,
 }
 
+--[[
+Corner radius configuration table for `Interfacer.Corner` (`UICorner`), accepting uniform or per-corner overrides.
+]]
 export type CornerSides = {
-	Radius : ReactiveLength?,
-	TopLeft : ReactiveLength?,
-	TopRight : ReactiveLength?,
-	BottomLeft : ReactiveLength?,
-	BottomRight : ReactiveLength?,
-	Top : ReactiveLength?,
-	Bottom : ReactiveLength?,
-	Left : ReactiveLength?,
-	Right : ReactiveLength?,
+	Radius: ReactiveLength?,
+	TopLeft: ReactiveLength?,
+	TopRight: ReactiveLength?,
+	BottomLeft: ReactiveLength?,
+	BottomRight: ReactiveLength?,
+	Top: ReactiveLength?,
+	Bottom: ReactiveLength?,
+	Left: ReactiveLength?,
+	Right: ReactiveLength?,
 }
 
-export type GradientConfiguration = {
-	Color : Reactive<Color3 | ColorSequence | { Color3 }>?,
-	Transparency : Reactive<number | NumberSequence | { number }>?,
-	Rotation : Reactive<number>?,
-	Offset : Reactive<Vector2>?,
-	Enabled : Reactive<boolean>?,
+--[[
+Configuration table for `Interfacer.Gradient` (`UIGradient`).
+]]
+export type GradientConfig = {
+	Color: Reactive<Color3 | ColorSequence | { Color3 } | { ColorSequenceKeypoint }>?,
+	Transparency: Reactive<number | NumberSequence | { number } | { NumberSequenceKeypoint }>?,
+	Rotation: Reactive<number>?,
+	Offset: Reactive<Vector2>?,
+	Enabled: Reactive<boolean>?,
+	Type: Reactive<"linear" | "radial" | "conical" | "elliptical" | Enum.GradientType>?,
+	Scale: Reactive<number>?,
+	TileMode: Reactive<"clamp" | "repeat" | "mirror" | Enum.GradientTileMode>?,
 }
 
-export type SizeConstraintConfiguration = {
-	Minimum : Reactive<Vector2>?,
-	Maximum : Reactive<Vector2>?,
-	MinimumWidth : Reactive<number>?,
-	MinimumHeight : Reactive<number>?,
-	MaximumWidth : Reactive<number>?,
-	MaximumHeight : Reactive<number>?,
+--[[
+Configuration table for `Interfacer.SizeConstraint` (`UISizeConstraint`).
+]]
+export type SizeConstraintConfig = {
+	Min: Reactive<Vector2>?,
+	Max: Reactive<Vector2>?,
+	MinWidth: Reactive<number>?,
+	MinHeight: Reactive<number>?,
+	MaxWidth: Reactive<number>?,
+	MaxHeight: Reactive<number>?,
 }
 
-export type TextSizeConstraintConfiguration = {
-	Minimum : Reactive<number>?,
-	Maximum : Reactive<number>?,
+--[[
+Configuration table for `Interfacer.TextSizeConstraint` (`UITextSizeConstraint`).
+]]
+export type TextSizeConstraintConfig = { Min: Reactive<number>?, Max: Reactive<number>? }
+
+--[[
+Configuration table for `Interfacer.Shadow` (`UIShadow`).
+]]
+export type ShadowConfig = {
+	BlurRadius: ReactiveLength?,
+	Color: Reactive<Color3>?,
+	Transparency: Reactive<number>?,
+	Offset: Reactive<number | Vector2 | UDim2>?,
+	Spread: Reactive<number | Vector2 | UDim2>?,
+	Mode: Reactive<"shape" | "text" | Enum.ApplyShadowMode>?,
+	Inset: Reactive<boolean>?,
+	ShowBehindParent: Reactive<boolean>?,
+	ZIndex: Reactive<number>?,
+	Enabled: Reactive<boolean>?,
 }
 
-local EmptyConfiguration : any = table.freeze({})
-local ZeroDimension = UDim.new()
-local LayoutSortOrder = Enum.SortOrder.LayoutOrder
-local FillDirections : EnumMap =
-	{ Horizontal = Enum.FillDirection.Horizontal, Vertical = Enum.FillDirection.Vertical }
-local HorizontalAlignments : EnumMap = {
-	Start = Enum.HorizontalAlignment.Left,
-	Center = Enum.HorizontalAlignment.Center,
-	["End"] = Enum.HorizontalAlignment.Right,
+const EMPTY: any = table.freeze({})
+const WarnedEnums: { [string]: boolean }, FLEX_ITEMS: { [EnumItem]: true }, E: { [string]: EnumMap } = {}, {}, {}
+const ENUM_SPECS: { [string]: string } = {
+	Dir = "FillDirection:x=Horizontal,y=Vertical",
+	HAlign = "HorizontalAlignment:start=Left,center=Center,end=Right",
+	VAlign = "VerticalAlignment:start=Top,center=Center,end=Bottom",
+	FlexAlign = "UIFlexAlignment:none=None,fill=Fill,stretch=Fill,between=SpaceBetween,around=SpaceAround,evenly=SpaceEvenly",
+	LineAlign = "ItemLineAlignment:automatic=Automatic,start=Start,center=Center,end=End,stretch=Stretch",
+	FlexMode = "UIFlexMode:fill=Fill,grow=Grow,shrink=Shrink,none=None,custom=Custom",
+	AspectType = "AspectType:fit=FitWithinMaxSize,scale=ScaleWithParentSize",
+	DomAxis = "DominantAxis:width=Width,height=Height",
+	StrokeMode = "ApplyStrokeMode:contextual=Contextual,border=Border",
+	LineJoin = "LineJoinMode:round=Round,bevel=Bevel,miter=Miter",
+	StrokePos = "BorderStrokePosition:inner=Inner,center=Center,outer=Outer",
+	StrokeSize = "StrokeSizingMode:fixed=FixedSize,scaled=ScaledSize",
+	GradType = "GradientType:linear=Linear,radial=Radial,conical=Conical,elliptical=Elliptical",
+	GradTile = "GradientTileMode:clamp=Clamp,repeat=Repeat,mirror=Mirror",
+	ShadowMode = "ApplyShadowMode:shape=Shape,text=Text",
 }
-local VerticalAlignments : EnumMap = {
-	Start = Enum.VerticalAlignment.Top,
-	Center = Enum.VerticalAlignment.Center,
-	["End"] = Enum.VerticalAlignment.Bottom,
-}
-local FlexAlignments : EnumMap = {
-	None = Enum.UIFlexAlignment.None,
-	Fill = Enum.UIFlexAlignment.Fill,
-	Stretch = Enum.UIFlexAlignment.Fill,
-	SpaceBetween = Enum.UIFlexAlignment.SpaceBetween,
-	SpaceAround = Enum.UIFlexAlignment.SpaceAround,
-	SpaceEvenly = Enum.UIFlexAlignment.SpaceEvenly,
-}
-local ItemLineAlignments : EnumMap = {
-	Automatic = Enum.ItemLineAlignment.Automatic,
-	Start = Enum.ItemLineAlignment.Start,
-	Center = Enum.ItemLineAlignment.Center,
-	["End"] = Enum.ItemLineAlignment.End,
-	Stretch = Enum.ItemLineAlignment.Stretch,
-}
-local FlexModes : EnumMap = {
-	Fill = Enum.UIFlexMode.Fill,
-	Grow = Enum.UIFlexMode.Grow,
-	Shrink = Enum.UIFlexMode.Shrink,
-	None = Enum.UIFlexMode.None,
-	Custom = Enum.UIFlexMode.Custom,
-}
-local AspectTypes : EnumMap = {
-	Fit = Enum.AspectType.FitWithinMaxSize,
-	Scale = Enum.AspectType.ScaleWithParentSize,
-}
-local DominantAxes : EnumMap = { Width = Enum.DominantAxis.Width, Height = Enum.DominantAxis.Height }
-local StrokeModes : EnumMap =
-	{ Contextual = Enum.ApplyStrokeMode.Contextual, Border = Enum.ApplyStrokeMode.Border }
-local LineJoins : EnumMap = {
-	Round = Enum.LineJoinMode.Round,
-	Bevel = Enum.LineJoinMode.Bevel,
-	Miter = Enum.LineJoinMode.Miter,
-}
-local StrokePositions : EnumMap = {
-	Inner = Enum.BorderStrokePosition.Inner,
-	Center = Enum.BorderStrokePosition.Center,
-	Outer = Enum.BorderStrokePosition.Outer,
-}
+local CachedEnum: any = false
+local ZERO_UDIM: any, ZERO_UDIM2: any, DEF_CORNER: any, DEF_CELL: any, DEF_CELL_PAD: any, SORT_ORDER: any
 
-local FlexItems : { [EnumItem] : true } = {}
-for _, Item in FlexAlignments do
-	FlexItems[Item] = true
-end
-
-local WarnedEnums : { [string] : boolean } = {}
-
-const function ResolveEnum(Map : EnumMap, Value : any, Label : string) : any
-	if Value == nil then
-		return nil
-	elseif type(Value) == "string" then
-		local Mapped = Map[Value]
-		if Mapped == nil then
-			local Key = `{Label}:{Value}`
-			if not WarnedEnums[Key] then
-				WarnedEnums[Key] = true
-				ReportWarning(`[Flux] unknown {Label} "{Value}"; falling back to default`)
+const function EnsureEnv(Caller: string)
+	Compat.RequireRoblox(Caller)
+	const EnumLib: any = Compat.Enum
+	if CachedEnum == EnumLib then
+		return
+	end
+	CachedEnum = EnumLib
+	ZERO_UDIM, ZERO_UDIM2, DEF_CORNER = Compat.UDim.new(), Compat.UDim2.new(), Compat.UDim.new(0, 8)
+	DEF_CELL, DEF_CELL_PAD, SORT_ORDER =
+		Compat.UDim2.fromOffset(100, 100), Compat.UDim2.fromOffset(5, 5), EnumLib.SortOrder.LayoutOrder
+	for Key, Spec in ENUM_SPECS do
+		const GrpName, Entries = string.match(Spec, "^([^:]+):(.+)$")
+		const Grp, Map: EnumMap = if GrpName then EnumLib[GrpName] else nil, {}
+		if Grp ~= nil and Entries ~= nil then
+			for Alias, Member in string.gmatch(Entries, "([^=,]+)=([^=,]+)") do
+				Map[Alias] = Grp[Member]
 			end
-			return nil
 		end
-		return Mapped
+		E[Key] = Map
 	end
-	return Value
+	table.clear(FLEX_ITEMS)
+	for _, Item in E.FlexAlign do
+		FLEX_ITEMS[Item] = true
+	end
 end
-
-const function ResolveEnumProperty(Map : EnumMap, Value : any, Label : string, Default : EnumItem) : any
-	if IsDynamicValue(Value) then
+const function ResolveEnum(Map: EnumMap, ValueLocal: any, Label: string): any
+	if ValueLocal == nil or type(ValueLocal) ~= "string" then
+		return ValueLocal
+	end
+	const Mapped = Map[ValueLocal]
+	if Mapped == nil and not WarnedEnums[`{Label}:{ValueLocal}`] then
+		WarnedEnums[`{Label}:{ValueLocal}`] = true
+		Warn(`[Interfacer] unknown {Label} "{ValueLocal}"; falling back to default`)
+	end
+	return Mapped
+end
+const function EnumProp(Map: EnumMap, ValueLocal: any, Label: string, Default: EnumItem?): any
+	if ValueLocal == nil or Default == nil then
+		return nil
+	elseif IsDynamic(ValueLocal) then
 		return function()
-			local Resolved = ResolveEnum(Map, ReadReactiveValue(Value), Label)
-			return if Resolved == nil then Default else Resolved
+			return ResolveEnum(Map, Read(ValueLocal), Label) or Default
 		end
 	end
-	return ResolveEnum(Map, Value, Label)
+	return ResolveEnum(Map, ValueLocal, Label) or Default
 end
-
-const function ToDimension(Value : any) : UDim
-	return if type(Value) == "number" then UDim.new(0, Value) else Value
+const function ToUDim(V: any): UDim
+	return if type(V) == "number" then (if V == 0 and ZERO_UDIM then ZERO_UDIM else Compat.UDim.new(0, V)) else V
 end
-
-const function ToDimensionPair(Value : any) : UDim2
-	local Kind = CompatibleTypeOf(Value)
-	if Kind == "Vector2" then
-		return UDim2.fromOffset(Value.X, Value.Y)
-	elseif Kind == "number" then
-		return UDim2.fromOffset(Value, Value)
+const function ToFlexAlign(V: any): EnumItem?
+	return if type(V) == "string" then E.FlexAlign[V] elseif FLEX_ITEMS[V] then V else nil
+end
+const function IsCfgTable(V: any): boolean
+	return type(V) == "table" and Typeof(V) ~= "EnumItem"
+end
+const function ToUDim2(V: any): UDim2
+	const K = Typeof(V)
+	if K == "Vector2" then
+		return if V.X == 0 and V.Y == 0 and ZERO_UDIM2 then ZERO_UDIM2 else Compat.UDim2.fromOffset(V.X, V.Y)
+	elseif K == "number" then
+		return if V == 0 and ZERO_UDIM2 then ZERO_UDIM2 else Compat.UDim2.fromOffset(V, V)
 	end
-	return Value
+	return V
 end
-
-const function ResolveReactiveProperty(Value : any, Convert : (any) -> any) : any
-	if IsDynamicValue(Value) then
+const function MapProp(ValueLocal: any, Default: any, Convert: ((any) -> any)?): any
+	if ValueLocal == nil then
+		return nil
+	elseif IsDynamic(ValueLocal) then
 		return function()
-			return Convert(ReadReactiveValue(Value))
+			const V = Read(ValueLocal)
+			return if V == nil and Default ~= nil then Default elseif Convert then Convert(V) else V
 		end
 	end
-	return Convert(Value)
+	return if Convert then Convert(ValueLocal) else ValueLocal
 end
-
-const function DimensionProperty(Value : any) : any
-	return ResolveReactiveProperty(Value, ToDimension)
+const function FirstUDim(A: any, B: any, C: any, D: any): any
+	const function Eval(): UDim
+		const V1 = Read(A)
+		const V2 = if V1 ~= nil then V1 else Read(B)
+		const V3 = if V2 ~= nil then V2 else Read(C)
+		const V4 = if V3 ~= nil then V3 else Read(D)
+		return ToUDim(if V4 == nil then 0 else V4)
+	end
+	return if IsDynamic(A) or IsDynamic(B) or IsDynamic(C) or IsDynamic(D) then Eval else Eval()
 end
-
-const function DimensionPairProperty(Value : any) : any
-	return ResolveReactiveProperty(Value, ToDimensionPair)
-end
-
-const function CornerProperty(
-	Sides : CornerSides,
-	CreateCorner : string,
-	VerticalMode : string,
-	HorizontalMode : string
-) : any
-	local Entries = Sides :: any
-	local Corner, Vertical, Horizontal, Radius =
-		Entries[CreateCorner], Entries[VerticalMode], Entries[HorizontalMode], Sides.Radius
-	if IsDynamicValue(Corner) or IsDynamicValue(Vertical) or IsDynamicValue(Horizontal) or IsDynamicValue(Radius) then
-		return function()
-			local Value = ReadReactiveValue(Corner)
-				or ReadReactiveValue(Vertical)
-				or ReadReactiveValue(Horizontal)
-				or ReadReactiveValue(Radius)
-			return ToDimension(if Value == nil then 8 else Value)
+const function ToSequence(V: any, SeqT: string, LeafT: string, KpT: string, KpLib: any, SeqLib: any, Empty: any): any
+	const K = Typeof(V)
+	if K == SeqT then
+		return V
+	elseif K == LeafT then
+		return SeqLib.new(V)
+	elseif K == "table" and #V > 0 then
+		const Count = #V
+		if Typeof(V[1]) == KpT then
+			return if Count == 1 then SeqLib.new(V[1].Value) else SeqLib.new(V)
+		elseif Count == 1 then
+			return SeqLib.new(V[1])
 		end
+		const Kps = table.create(Count)
+		for Index, Item in V do
+			Kps[Index] = KpLib.new((Index - 1) / (Count - 1), Item)
+		end
+		return SeqLib.new(Kps)
 	end
-	return ToDimension(Corner or Vertical or Horizontal or Radius or 8)
+	return SeqLib.new(Empty)
 end
-
-const function Spread(Values : { any }, Keypoint : any, Sequence : any) : any
-	local Count = #Values
-	if Count == 1 then
-		return Sequence.new(Values[1])
-	end
-	local Keypoints = table.create(Count)
-	for SequenceIndex, Value in Values do
-		Keypoints[SequenceIndex] = Keypoint.new((SequenceIndex - 1) / (Count - 1), Value)
-	end
-	return Sequence.new(Keypoints)
-end
-
-const function ToColorSequence(Value : any) : ColorSequence
-	local Kind = CompatibleTypeOf(Value)
-	if Kind == "ColorSequence" then
-		return Value
-	elseif Kind == "Color3" then
-		return ColorSequence.new(Value :: Color3)
-	elseif Kind == "table" and #Value > 0 then
-		return Spread(Value, ColorSequenceKeypoint, ColorSequence)
-	end
-	return ColorSequence.new(Color3.new(1, 1, 1))
-end
-
-const function ToNumberSequence(Value : any) : NumberSequence
-	local Kind = CompatibleTypeOf(Value)
-	if Kind == "NumberSequence" then
-		return Value
-	elseif Kind == "number" then
-		return NumberSequence.new(Value :: number)
-	elseif Kind == "table" and #Value > 0 then
-		return Spread(Value, NumberSequenceKeypoint, NumberSequence)
-	end
-	return NumberSequence.new(0)
-end
-
-const function ToAxisPair(
-	VectorValue : any,
-	HorizontalValue : any,
-	VerticalValue : any,
-	Fallback : number
-) : Vector2
-	local Base = ReadReactiveValue(VectorValue)
-	local HorizontalDimension, VerticalDimension =
-		ReadReactiveValue(HorizontalValue), ReadReactiveValue(VerticalValue)
-	return Vector2.new(
-		if HorizontalDimension ~= nil
-			then HorizontalDimension
-			elseif Base ~= nil then Base.X
-			else Fallback,
-		if VerticalDimension ~= nil
-			then VerticalDimension
-			elseif Base ~= nil then Base.Y
-			else Fallback
-	)
-end
-
-const function AxisPair(
-	VectorValue : any,
-	HorizontalValue : any,
-	VerticalValue : any,
-	Fallback : number
-) : any
-	if VectorValue == nil and HorizontalValue == nil and VerticalValue == nil then
+const function AxisPair(Vec: any, XLocal: any, YLocal: any, Fb: number): any
+	if Vec == nil and XLocal == nil and YLocal == nil then
 		return nil
 	end
-	if
-		IsDynamicValue(VectorValue)
-		or IsDynamicValue(HorizontalValue)
-		or IsDynamicValue(VerticalValue)
-	then
-		return function() : Vector2
-			return ToAxisPair(VectorValue, HorizontalValue, VerticalValue, Fallback)
-		end
+	const function Eval(): Vector2
+		const Base, W, H = Read(Vec), Read(XLocal), Read(YLocal)
+		return Compat.Vector2.new(
+			if W ~= nil then W elseif Base ~= nil then Base.X else Fb,
+			if H ~= nil then H elseif Base ~= nil then Base.Y else Fb
+		)
 	end
-	return ToAxisPair(VectorValue, HorizontalValue, VerticalValue, Fallback)
+	return if IsDynamic(Vec) or IsDynamic(XLocal) or IsDynamic(YLocal) then Eval else Eval()
 end
-
-const function SetSide(Properties : Properties, Property : string, Value : any)
-	if Value ~= nil then
-		Properties[Property] = DimensionProperty(Value)
-	end
-end
-
-const function PaddingSide(Source : any, Field : string) : () -> UDim
-	return function()
-		local Value = ReadReactiveValue(Source)
-		if CompatibleTypeOf(Value) == "table" then
-			return ToDimension(Value[Field] or 0)
-		elseif Value == nil then
-			return ZeroDimension
-		end
-		return ToDimension(Value)
-	end
-end
-
-const function ToFlexAlignment(Value : any) : EnumItem?
-	if type(Value) == "string" then
-		return FlexAlignments[Value]
-	end
-	return if FlexItems[Value] then Value else nil
-end
-
-const function ReadListAlign(
-	Pinned : any,
-	DirectionMode : any,
-	AlignmentMode : any,
-	Justify : any,
-	Axis : Direction,
-	Label : string
-) : (any, string)
-	if Pinned ~= nil then
-		local Override = ReadReactiveValue(Pinned :: any)
-		if Override ~= nil then
-			return Override, Label
-		end
-	end
-	local Main = ReadReactiveValue(DirectionMode) == FillDirections.Horizontal
-	if (Axis == "Horizontal") == Main then
-		return ReadReactiveValue(Justify), "justify"
-	end
-	return ReadReactiveValue(AlignmentMode), "align"
-end
-
-const function ListAlign(
-	Configuration : ListConfiguration,
-	DirectionMode : any,
-	Axis : Direction,
-	Map : EnumMap,
-	Label : string
-) : (any, any)
-	local Pinned = if Axis == "Horizontal"
-		then Configuration.HorizontalAlign
-		else Configuration.VerticalAlign
-	local AlignmentMode, Justify = Configuration.Align, Configuration.Justify
-
-	if Pinned == nil and AlignmentMode == nil and Justify == nil then
+const function AxisAlign(
+	Dir: any,
+	AlignLocal: any,
+	Justify: any,
+	Axis: Direction,
+	Map: EnumMap,
+	Pinned: any?,
+	Label: string?,
+	AllowFlex: boolean
+): (any, any)
+	if Pinned == nil and AlignLocal == nil and Justify == nil then
 		return nil, nil
 	end
-
-	local ReactiveInput = if Pinned ~= nil
-		then IsDynamicValue(Pinned)
-		else IsDynamicValue(DirectionMode) or IsDynamicValue(AlignmentMode) or IsDynamicValue(
-			Justify
-		)
-	if ReactiveInput then
-		return function()
-			local Value, Source =
-				ReadListAlign(Pinned, DirectionMode, AlignmentMode, Justify, Axis, Label)
-			return if ToFlexAlignment(Value) ~= nil
-				then Map.Start
-				else ResolveEnum(Map, Value, Source) or Map.Start
-		end, function()
-			local Value, _ =
-				ReadListAlign(Pinned, DirectionMode, AlignmentMode, Justify, Axis, Label)
-			return ToFlexAlignment(Value) or FlexAlignments.None
+	local ReactiveLocal: boolean?
+	if Pinned ~= nil then
+		ReactiveLocal = IsDynamic(Pinned)
+	elseif IsDynamic(Dir) then
+		ReactiveLocal = true
+	else
+		const A = if (Axis == "x") == (Dir == E.Dir.x) then Justify else AlignLocal
+		if A ~= nil then
+			ReactiveLocal = IsDynamic(A)
 		end
 	end
-
-	local Value, Source = ReadListAlign(Pinned, DirectionMode, AlignmentMode, Justify, Axis, Label)
-	local CreateFlexItem = ToFlexAlignment(Value)
-	if CreateFlexItem ~= nil then
-		return Map.Start, CreateFlexItem
+	if ReactiveLocal == nil then
+		return nil, nil
 	end
-	return ResolveEnum(Map, Value, Source), nil
-end
-
-local Layout = {}
-
-function Layout.Padding(
-	Value : Length | PaddingSides | Graph.Node<any> | (() -> Length | Insets)
-) : UIPadding
-	local Properties : Properties = {}
-
-	if IsDynamicValue(Value) then
-		local Source : any = CreateNode(Value :: any)
-		Properties.PaddingTop = PaddingSide(Source, "Top")
-		Properties.PaddingBottom = PaddingSide(Source, "Bottom")
-		Properties.PaddingLeft = PaddingSide(Source, "Left")
-		Properties.PaddingRight = PaddingSide(Source, "Right")
-		if Source ~= Value then
-			Properties.__CLEAN = { Source }
-		end
-	elseif CompatibleTypeOf(Value) == "table" then
-		local Sides = Value :: PaddingSides
-		SetSide(Properties, "PaddingTop", Sides.Top or Sides.Y)
-		SetSide(Properties, "PaddingBottom", Sides.Bottom or Sides.Y)
-		SetSide(Properties, "PaddingLeft", Sides.Left or Sides.X)
-		SetSide(Properties, "PaddingRight", Sides.Right or Sides.X)
-	else
-		local Side = DimensionProperty(Value)
-		Properties.PaddingTop, Properties.PaddingBottom, Properties.PaddingLeft, Properties.PaddingRight =
-			Side, Side, Side, Side
-	end
-
-	return ConstructInstance("UIPadding", Properties) :: any
-end
-
-function Layout.Corner(Radius : ReactiveLength | CornerSides?) : UICorner
-	if type(Radius) == "table" and not IsReactiveNode(Radius) and (Radius :: any).Offset == nil then
-		local Sides = Radius :: CornerSides
-		return ConstructInstance("UICorner", {
-			TopLeftRadius = CornerProperty(Sides, "TopLeft", "Top", "Left"),
-			TopRightRadius = CornerProperty(Sides, "TopRight", "Top", "Right"),
-			BottomLeftRadius = CornerProperty(Sides, "BottomLeft", "Bottom", "Left"),
-			BottomRightRadius = CornerProperty(Sides, "BottomRight", "Bottom", "Right"),
-		}) :: any
-	end
-	return ConstructInstance("UICorner", { CornerRadius = DimensionProperty(Radius) }) :: any
-end
-
-function Layout.Stroke(Options : StrokeConfiguration?) : UIStroke
-	local Configuration : StrokeConfiguration = (Options or EmptyConfiguration) :: any
-	return ConstructInstance("UIStroke", {
-		Thickness = Configuration.Thickness,
-		Color = Configuration.Color,
-		Transparency = Configuration.Transparency,
-		ApplyStrokeMode = ResolveEnumProperty(
-			StrokeModes,
-			Configuration.Mode,
-			"strokeMode",
-			StrokeModes.Contextual
-		),
-		LineJoinMode = ResolveEnumProperty(
-			LineJoins,
-			Configuration.Joins,
-			"lineJoin",
-			LineJoins.Round
-		),
-		BorderStrokePosition = if Configuration.Position ~= nil
-			then ResolveEnumProperty(
-				StrokePositions,
-				Configuration.Position,
-				"strokePosition",
-				StrokePositions.Outer
-			)
-			else nil,
-		BorderOffset = if Configuration.Offset ~= nil
-			then DimensionProperty(Configuration.Offset)
-			else nil,
-	}) :: any
-end
-
-function Layout.AspectRatio(
-	Ratio : Reactive<number>,
-	AspectMode : Reactive<"Fit" | "Scale" | Enum.AspectType>?,
-	DominantAxisMode : Reactive<"Width" | "Height" | Enum.DominantAxis>?
-) : UIAspectRatioConstraint
-	return ConstructInstance("UIAspectRatioConstraint", {
-		AspectRatio = Ratio,
-		AspectType = ResolveEnumProperty(AspectTypes, AspectMode, "aspectType", AspectTypes.Fit),
-		DominantAxis = ResolveEnumProperty(
-			DominantAxes,
-			DominantAxisMode,
-			"dominantAxis",
-			DominantAxes.Width
-		),
-	}) :: any
-end
-
-function Layout.List(Options : ListConfiguration?) : UIListLayout
-	local Configuration : ListConfiguration = (Options or EmptyConfiguration) :: any
-	local Properties : Properties = {
-		SortOrder = LayoutSortOrder,
-		Padding = DimensionProperty(Configuration.Gap),
-		Wraps = Configuration.Wraps,
-		ItemLineAlignment = ResolveEnumProperty(
-			ItemLineAlignments,
-			Configuration.LineAlign,
-			"lineAlign",
-			ItemLineAlignments.Automatic
-		),
-	}
-
-	local DirectionMode : any = Configuration.Direction
-	if IsDynamicValue(DirectionMode) then
-		local Source = DirectionMode
-		DirectionMode = CreateComputed(function()
-			return ResolveEnum(FillDirections, ReadReactiveValue(Source), "direction")
-				or FillDirections.Vertical
-		end)
-		Properties.__CLEAN = { DirectionMode }
-	else
-		DirectionMode = ResolveEnum(FillDirections, DirectionMode, "direction")
-	end
-	Properties.FillDirection = DirectionMode
-
-	Properties.HorizontalAlignment, Properties.HorizontalFlex =
-		ListAlign(Configuration, DirectionMode, "Horizontal", HorizontalAlignments, "horizontalAlign")
-	Properties.VerticalAlignment, Properties.VerticalFlex =
-		ListAlign(Configuration, DirectionMode, "Vertical", VerticalAlignments, "verticalAlign")
-
-	return ConstructInstance("UIListLayout", Properties) :: any
-end
-
-function Layout.Grid(Options : GridConfiguration?) : UIGridLayout
-	local Configuration : GridConfiguration = (Options or EmptyConfiguration) :: any
-	return ConstructInstance("UIGridLayout", {
-		SortOrder = LayoutSortOrder,
-		CellSize = DimensionPairProperty(Configuration.Cell),
-		CellPadding = DimensionPairProperty(Configuration.Gap),
-		FillDirectionMaxCells = Configuration.MaximumCells,
-		FillDirection = ResolveEnumProperty(
-			FillDirections,
-			Configuration.Fill,
-			"Fill",
-			FillDirections.Horizontal
-		),
-		HorizontalAlignment = ResolveEnumProperty(
-			HorizontalAlignments,
-			Configuration.Align,
-			"align",
-			HorizontalAlignments.Start
-		),
-		VerticalAlignment = ResolveEnumProperty(
-			VerticalAlignments,
-			Configuration.Justify,
-			"justify",
-			VerticalAlignments.Start
-		),
-	}) :: any
-end
-
-type FlexValue = FlexConfiguration | number | FlexMode | Enum.UIFlexMode
-
-const function ToFlexConfiguration(Value : FlexValue?) : FlexConfiguration?
-	return if type(Value) == "table" and typeof(Value) ~= "EnumItem" then Value :: FlexConfiguration else nil
-end
-
-const function ReadFlexMode(Value : FlexValue?) : EnumItem?
-	local Configuration = ToFlexConfiguration(Value)
-	if Configuration then
-		local Mode = ReadReactiveValue(Configuration.Mode)
-		if Mode ~= nil then
-			local Resolved = ResolveEnum(FlexModes, Mode, "flexMode")
-			if Resolved ~= nil then
-				return Resolved
+	const function ReadPair(): (any, string)
+		if Pinned ~= nil then
+			const Ov = Read(Pinned)
+			if Ov ~= nil then
+				return Ov, Label :: string
 			end
 		end
-		return if ReadReactiveValue(Configuration.Grow) ~= nil or ReadReactiveValue(Configuration.Shrink) ~= nil
-			then FlexModes.Custom
-			else FlexModes.Fill
+		const IsMain = (Axis == "x") == (Read(Dir) == E.Dir.x)
+		return if IsMain then Read(Justify) else Read(AlignLocal), if IsMain then "justify" else "align"
 	end
-	if Value == nil then
-		return FlexModes.Fill
-	elseif type(Value) == "number" then
-		return FlexModes.Custom
+	if ReactiveLocal then
+		return function()
+			const V, Source = ReadPair()
+			return if AllowFlex and ToFlexAlign(V) ~= nil then Map.start else ResolveEnum(Map, V, Source) or Map.start
+		end,
+			if AllowFlex
+				then function()
+					return ToFlexAlign((ReadPair())) or E.FlexAlign.none
+				end
+				else nil
 	end
-	return ResolveEnum(FlexModes, Value, "flexMode") or FlexModes.None
+	const V, Source = ReadPair()
+	const FlexLocal = if AllowFlex then ToFlexAlign(V) else nil
+	if FlexLocal ~= nil then
+		return Map.start, FlexLocal
+	elseif not AllowFlex and V == nil then
+		return nil, nil
+	end
+	return ResolveEnum(Map, V, Source) or (if AllowFlex then nil else Map.start), nil
+end
+const function BindDirection(Raw: any, Label: string, Fb: EnumItem, Properties: Props): any
+	if IsDynamic(Raw) then
+		const Node = Computed(function(): EnumItem
+			return ResolveEnum(E.Dir, Read(Raw), Label) or Fb
+		end)
+		Properties[1], Properties.FillDirection = CleanDir(Node), Node
+		return Node
+	elseif Raw ~= nil then
+		const R = ResolveEnum(E.Dir, Raw, Label)
+		Properties.FillDirection = if Label == "fill" then (R or Fb) else R
+		return Properties.FillDirection
+	end
+	return if Label == "fill" then Fb else nil
 end
 
-function Layout.Flex(Source : Reactive<FlexValue>?) : UIFlexItem
-	if IsDynamicValue(Source) or ToFlexConfiguration(Source :: FlexValue?) ~= nil then
-		local ConfigurationSource = if type(Source) == "function" then CreateComputed(Source) else Source
-		return ConstructInstance("UIFlexItem", {
-			__CLEAN = if type(Source) == "function" then { ConfigurationSource } else nil,
+const PADDING_SIDES: { [string]: { string } } = {
+	PaddingTop = { "Top", "y" },
+	PaddingBottom = { "Bottom", "y" },
+	PaddingLeft = { "Left", "x" },
+	PaddingRight = { "Right", "x" },
+}
+
+const Layout = {}
+
+--[[
+Creates a [`UIPadding`](https://create.roblox.com/docs/reference/engine/classes/UIPadding) from a single length, a
+`{ top, bottom, left, right, x, y }` table, or a reactive source. Plain numbers resolve as pixel offsets.
+]]
+function Layout.Padding(ValueLocal: Reactive<Length | PaddingSides>): UIPadding
+	EnsureEnv("Interfacer.Padding")
+	const Properties: Props = {}
+	if IsDynamic(ValueLocal) then
+		const Source: any = New(ValueLocal :: any)
+		for Property, Pair in PADDING_SIDES do
+			const Field, Axis = Pair[1], Pair[2]
+			Properties[Property] = function()
+				const V = Read(Source)
+				if Typeof(V) == "table" then
+					const S = Read(V[Field])
+					const R = if S ~= nil then S else Read(V[Axis])
+					return ToUDim(if R == nil then 0 else R)
+				end
+				return if V == nil then ZERO_UDIM else ToUDim(V)
+			end
+		end
+		if Source ~= ValueLocal then
+			Properties[1] = CleanDir(Source)
+		end
+	elseif Typeof(ValueLocal) == "table" then
+		const S: any = ValueLocal
+		for Property, Pair in PADDING_SIDES do
+			if S[Pair[1]] ~= nil or S[Pair[2]] ~= nil then
+				Properties[Property] = FirstUDim(S[Pair[1]], S[Pair[2]], nil, nil)
+			end
+		end
+	else
+		const SideLocal = ToUDim(ValueLocal)
+		Properties.PaddingTop, Properties.PaddingBottom, Properties.PaddingLeft, Properties.PaddingRight = SideLocal, SideLocal, SideLocal, SideLocal
+	end
+	return Construct("UIPadding", Properties)
+end
+--[[
+Creates a [`UICorner`](https://create.roblox.com/docs/reference/engine/classes/UICorner) from an offset pixel radius, a
+[`UDim`](https://create.roblox.com/docs/reference/engine/datatypes/UDim), or a per-corner
+`{ topLeft, topRight, bottomLeft, bottomRight, top, bottom, left, right, radius }` table.
+]]
+function Layout.Corner(Radius: ReactiveLength | CornerSides?): UICorner
+	EnsureEnv("Interfacer.Corner")
+	const R: any = Radius
+	if type(Radius) == "table" and not IsNode(Radius) and R.Offset == nil then
+		return Construct("UICorner", {
+			TopLeftRadius = FirstUDim(R.TopLeft, R.Top, R.Left, R.Radius),
+			TopRightRadius = FirstUDim(R.TopRight, R.Top, R.Right, R.Radius),
+			BottomLeftRadius = FirstUDim(R.BottomLeft, R.Bottom, R.Left, R.Radius),
+			BottomRightRadius = FirstUDim(R.BottomRight, R.Bottom, R.Right, R.Radius),
+		})
+	end
+	return Construct("UICorner", { CornerRadius = MapProp(Radius, DEF_CORNER, ToUDim) })
+end
+--[[
+Creates a [`UIStroke`](https://create.roblox.com/docs/reference/engine/classes/UIStroke) with static or reactive
+`thickness`, `color`, `transparency`, `mode`, `joins`, `position`, `offset`, and `sizing`.
+]]
+function Layout.Stroke(Config: StrokeConfig?): UIStroke
+	EnsureEnv("Interfacer.Stroke")
+	const C: StrokeConfig = Config or EMPTY
+	return Construct("UIStroke", {
+		Thickness = C.Thickness,
+		Color = C.Color,
+		Transparency = C.Transparency,
+		BorderOffset = MapProp(C.Offset, ZERO_UDIM, ToUDim),
+		ApplyStrokeMode = EnumProp(E.StrokeMode, C.Mode, "strokeMode", E.StrokeMode.contextual),
+		LineJoinMode = EnumProp(E.LineJoin, C.Joins, "lineJoin", E.LineJoin.round),
+		BorderStrokePosition = EnumProp(E.StrokePos, C.Position, "strokePosition", E.StrokePos.outer),
+		StrokeSizingMode = EnumProp(E.StrokeSize, C.Sizing, "strokeSizing", E.StrokeSize.fixed),
+	})
+end
+--[[
+Creates a [`UIAspectRatioConstraint`](https://create.roblox.com/docs/reference/engine/classes/UIAspectRatioConstraint)
+with `ratio`, `aspectType` (`"fit"` or `"scale"`), and `dominantAxis` (`"width"` or `"height"`).
+]]
+function Layout.AspectRatio(
+	Ratio: Reactive<number>,
+	AspectTypeLocal: Reactive<"fit" | "scale" | Enum.AspectType>?,
+	DominantAxisLocal: Reactive<"width" | "height" | Enum.DominantAxis>?
+): UIAspectRatioConstraint
+	EnsureEnv("Interfacer.AspectRatio")
+	return Construct("UIAspectRatioConstraint", {
+		AspectRatio = Ratio,
+		AspectType = EnumProp(E.AspectType, AspectTypeLocal, "aspectType", E.AspectType.fit),
+		DominantAxis = EnumProp(E.DomAxis, DominantAxisLocal, "dominantAxis", E.DomAxis.width),
+	})
+end
+--[[
+Creates a [`UIListLayout`](https://create.roblox.com/docs/reference/engine/classes/UIListLayout) with
+`SortOrder = LayoutOrder` and flexbox-style `gap`, `direction`, `align` (cross-axis), `justify` (main-axis),
+`horizontalAlign`, `verticalAlign`, `lineAlign`, and `wraps` options.
+]]
+function Layout.List(Config: ListConfig?): UIListLayout
+	EnsureEnv("Interfacer.List")
+	const C: ListConfig = Config or EMPTY
+	const Properties: Props = {
+		SortOrder = SORT_ORDER,
+		Padding = MapProp(C.Gap, ZERO_UDIM, ToUDim),
+		Wraps = if IsDynamic(C.Wraps)
+			then function()
+				return Read(C.Wraps) == true
+			end
+			else C.Wraps,
+		ItemLineAlignment = EnumProp(E.LineAlign, C.LineAlign, "lineAlign", E.LineAlign.automatic),
+	}
+	const Dir = BindDirection(C.Direction, "direction", E.Dir.y, Properties)
+	Properties.HorizontalAlignment, Properties.HorizontalFlex =
+		AxisAlign(Dir, C.Align, C.Justify, "x", E.HAlign, C.HorizontalAlign, "horizontalAlign", true)
+	Properties.VerticalAlignment, Properties.VerticalFlex =
+		AxisAlign(Dir, C.Align, C.Justify, "y", E.VAlign, C.VerticalAlign, "verticalAlign", true)
+	return Construct("UIListLayout", Properties)
+end
+--[[
+Creates a [`UIGridLayout`](https://create.roblox.com/docs/reference/engine/classes/UIGridLayout) with
+`SortOrder = LayoutOrder` and `cell`, `gap`, `fill`, `align`, `justify`, and `maxCells` options.
+Routes `justify` along the `fill` axis and `align` across it (matching `Interfacer.List`), and reroutes automatically when
+`fill` is reactive.
+]]
+function Layout.Grid(Config: GridConfig?): UIGridLayout
+	EnsureEnv("Interfacer.Grid")
+	const C: GridConfig = Config or EMPTY
+	const Properties: Props = {
+		SortOrder = SORT_ORDER,
+		CellSize = MapProp(C.Cell, DEF_CELL, ToUDim2),
+		CellPadding = MapProp(C.Gap, DEF_CELL_PAD, ToUDim2),
+		FillDirectionMaxCells = MapProp(C.MaxCells, 0),
+	}
+	const FillLocal = BindDirection(C.Fill, "fill", E.Dir.x, Properties)
+	Properties.HorizontalAlignment = AxisAlign(FillLocal, C.Align, C.Justify, "x", E.HAlign, nil, nil, false)
+	Properties.VerticalAlignment = AxisAlign(FillLocal, C.Align, C.Justify, "y", E.VAlign, nil, nil, false)
+	return Construct("UIGridLayout", Properties)
+end
+--[[
+Creates a [`UIFlexItem`](https://create.roblox.com/docs/reference/engine/classes/UIFlexItem) from `nil` (`"fill"`), a
+numeric `GrowRatio` (`Custom` mode), a preset `"fill"`, `"grow"`, `"shrink"`, `"none"`, or `"custom"` keyword, or a
+`{ mode?, grow?, shrink?, lineAlign? }` table.
+]]
+function Layout.Flex(Config: Reactive<FlexConfig | number | FlexMode | Enum.UIFlexMode>?): UIFlexItem
+	EnsureEnv("Interfacer.Flex")
+	const Fm, Ila = E.FlexMode, E.LineAlign
+	if Config == nil then
+		return Construct("UIFlexItem", { FlexMode = Fm.fill })
+	elseif type(Config) == "number" then
+		return Construct("UIFlexItem", { FlexMode = Fm.custom, GrowRatio = Config })
+	elseif IsDynamic(Config) then
+		const IsFn = type(Config) == "function"
+		const Source = if IsFn then New(Config) else Config
+		return Construct("UIFlexItem", {
+			if IsFn then CleanDir(Source) else nil,
 			FlexMode = function()
-				return ReadFlexMode(ReadReactiveValue(ConfigurationSource))
+				const V = Read(Source)
+				if type(V) == "number" then
+					return Fm.custom
+				elseif IsCfgTable(V) then
+					const ModeLocal = Read(V.Mode)
+					const R = if ModeLocal ~= nil then ResolveEnum(Fm, ModeLocal, "flexMode") else nil
+					return R or (if Read(V.Grow) ~= nil or Read(V.Shrink) ~= nil then Fm.custom else Fm.fill)
+				end
+				return if V == nil then Fm.fill else ResolveEnum(Fm, V, "flexMode") or Fm.none
 			end,
 			GrowRatio = function()
-				local Value = ReadReactiveValue(ConfigurationSource)
-				if type(Value) == "number" then
-					return Value
-				end
-				local Configuration = ToFlexConfiguration(Value)
-				return if Configuration then ReadReactiveValue(Configuration.Grow) or 0 else 0
+				const V = Read(Source)
+				return if type(V) == "number" then V elseif IsCfgTable(V) then Read(V.Grow) or 0 else 0
 			end,
 			ShrinkRatio = function()
-				local Configuration = ToFlexConfiguration(ReadReactiveValue(ConfigurationSource))
-				return if Configuration then ReadReactiveValue(Configuration.Shrink) or 0 else 0
+				const V = Read(Source)
+				return if IsCfgTable(V) then Read(V.Shrink) or 0 else 0
 			end,
 			ItemLineAlignment = function()
-				local Configuration = ToFlexConfiguration(ReadReactiveValue(ConfigurationSource))
-				if Configuration then
-					local Alignment = ReadReactiveValue(Configuration.LineAlign)
-					if Alignment ~= nil then
-						return ResolveEnum(ItemLineAlignments, Alignment, "lineAlign") or Enum.ItemLineAlignment.Automatic
-					end
-				end
-				return Enum.ItemLineAlignment.Automatic
+				const V = Read(Source)
+				return if IsCfgTable(V)
+					then ResolveEnum(Ila, Read(V.LineAlign), "lineAlign") or Ila.automatic
+					else Ila.automatic
 			end,
-		}) :: any
-	elseif type(Source) == "number" then
-		return ConstructInstance("UIFlexItem", { FlexMode = FlexModes.Custom, GrowRatio = Source }) :: any
+		})
+	elseif IsCfgTable(Config) then
+		const C: FlexConfig = Config :: any
+		const DefMode = if C.Grow ~= nil or C.Shrink ~= nil then Fm.custom else Fm.fill
+		return Construct("UIFlexItem", {
+			FlexMode = if C.Mode == nil then DefMode else EnumProp(Fm, C.Mode, "flexMode", DefMode),
+			GrowRatio = MapProp(C.Grow, 0),
+			ShrinkRatio = MapProp(C.Shrink, 0),
+			ItemLineAlignment = EnumProp(Ila, C.LineAlign, "lineAlign", Ila.automatic),
+		})
 	end
-	return ConstructInstance("UIFlexItem", {
-		FlexMode = if Source == nil then FlexModes.Fill else ResolveEnum(FlexModes, Source, "flexMode"),
-	}) :: any
+	return Construct("UIFlexItem", { FlexMode = ResolveEnum(Fm, Config, "flexMode") })
 end
-
-function Layout.Scale(Amount : Reactive<number>?) : UIScale
-	return ConstructInstance("UIScale", {
-		Scale = if Amount == nil then 1 else Amount,
-	}) :: any
+--[[
+Creates a [`UIScale`](https://create.roblox.com/docs/reference/engine/classes/UIScale) with `Scale` (`1` by default).
+]]
+function Layout.Scale(ScaleLocal: Reactive<number>?): UIScale
+	EnsureEnv("Interfacer.Scale")
+	return Construct("UIScale", { Scale = if ScaleLocal == nil then 1 else ScaleLocal })
 end
-
-function Layout.Gradient(Options : GradientConfiguration?) : UIGradient
-	local Configuration : GradientConfiguration = (Options or EmptyConfiguration) :: any
-	return ConstructInstance("UIGradient", {
-		Color = if Configuration.Color ~= nil
-			then ResolveReactiveProperty(Configuration.Color, ToColorSequence)
-			else nil,
-		Transparency = if Configuration.Transparency ~= nil
-			then ResolveReactiveProperty(Configuration.Transparency, ToNumberSequence)
-			else nil,
-		Rotation = Configuration.Rotation,
-		Offset = Configuration.Offset,
-		Enabled = Configuration.Enabled,
-	}) :: any
+--[[
+Creates a [`UIGradient`](https://create.roblox.com/docs/reference/engine/classes/UIGradient) from single values,
+evenly spaced stop arrays, or sequences for `color` and `transparency`.
+]]
+function Layout.Gradient(Config: GradientConfig?): UIGradient
+	EnsureEnv("Interfacer.Gradient")
+	const C: GradientConfig = Config or EMPTY
+	return Construct("UIGradient", {
+		Color = MapProp(C.Color, nil, function(V)
+			return ToSequence(
+				V,
+				"ColorSequence",
+				"Color3",
+				"ColorSequenceKeypoint",
+				Compat.ColorSequenceKeypoint,
+				Compat.ColorSequence,
+				Compat.Color3.new(1, 1, 1)
+			)
+		end),
+		Transparency = MapProp(C.Transparency, nil, function(V)
+			return ToSequence(
+				V,
+				"NumberSequence",
+				"number",
+				"NumberSequenceKeypoint",
+				Compat.NumberSequenceKeypoint,
+				Compat.NumberSequence,
+				0
+			)
+		end),
+		Rotation = C.Rotation,
+		Offset = C.Offset,
+		Enabled = C.Enabled,
+		Scale = C.Scale,
+		Type = EnumProp(E.GradType, C.Type, "gradientType", E.GradType.linear),
+		TileMode = EnumProp(E.GradTile, C.TileMode, "gradientTileMode", E.GradTile.clamp),
+	})
 end
-
-function Layout.SizeConstraint(Options : SizeConstraintConfiguration?) : UISizeConstraint
-	local Configuration : SizeConstraintConfiguration = (Options or EmptyConfiguration) :: any
-	return ConstructInstance("UISizeConstraint", {
-		MinSize = AxisPair(
-			Configuration.Minimum,
-			Configuration.MinimumWidth,
-			Configuration.MinimumHeight,
-			0
-		),
-		MaxSize = AxisPair(
-			Configuration.Maximum,
-			Configuration.MaximumWidth,
-			Configuration.MaximumHeight,
-			math.huge
-		),
-	}) :: any
+--[[
+Creates a [`UISizeConstraint`](https://create.roblox.com/docs/reference/engine/classes/UISizeConstraint) from
+`min`/`max` bounds or per-axis `minWidth`, `minHeight`, `maxWidth`, and `maxHeight` overrides.
+]]
+function Layout.SizeConstraint(Config: SizeConstraintConfig?): UISizeConstraint
+	EnsureEnv("Interfacer.SizeConstraint")
+	const C: SizeConstraintConfig = Config or EMPTY
+	return Construct("UISizeConstraint", {
+		MinSize = AxisPair(C.Min, C.MinWidth, C.MinHeight, 0),
+		MaxSize = AxisPair(C.Max, C.MaxWidth, C.MaxHeight, math.huge),
+	})
 end
-
-function Layout.TextSizeConstraint(Options : TextSizeConstraintConfiguration?) : UITextSizeConstraint
-	local Configuration : TextSizeConstraintConfiguration = (Options or EmptyConfiguration) :: any
-	return ConstructInstance("UITextSizeConstraint", {
-		MinTextSize = Configuration.Minimum,
-		MaxTextSize = Configuration.Maximum,
-	}) :: any
+--[[
+Creates a [`UITextSizeConstraint`](https://create.roblox.com/docs/reference/engine/classes/UITextSizeConstraint)
+bounding text size between `min` and `max` pixels.
+]]
+function Layout.TextSizeConstraint(Config: TextSizeConstraintConfig?): UITextSizeConstraint
+	EnsureEnv("Interfacer.TextSizeConstraint")
+	const C: TextSizeConstraintConfig = Config or EMPTY
+	return Construct("UITextSizeConstraint", { MinTextSize = C.Min, MaxTextSize = C.Max })
+end
+--[[
+Creates a [`UIShadow`](https://create.roblox.com/docs/reference/engine/classes/UIShadow) with static or reactive
+`blurRadius`, `color`, `transparency`, `offset`, `spread`, `mode` (`"shape"` or `"text"`), `inset`,
+`showBehindParent`, `zIndex`, and `enabled`.
+]]
+function Layout.Shadow(Config: ShadowConfig?): UIShadow
+	EnsureEnv("Interfacer.Shadow")
+	const C: ShadowConfig = Config or EMPTY
+	return Construct("UIShadow", {
+		BlurRadius = MapProp(C.BlurRadius, ZERO_UDIM, ToUDim),
+		Color = C.Color,
+		Transparency = C.Transparency,
+		Offset = MapProp(C.Offset, ZERO_UDIM2, ToUDim2),
+		Spread = MapProp(C.Spread, ZERO_UDIM2, ToUDim2),
+		Mode = EnumProp(E.ShadowMode, C.Mode, "shadowMode", E.ShadowMode.shape),
+		Inset = C.Inset,
+		ShowBehindParent = if C.ShowBehindParent ~= nil then C.ShowBehindParent else false,
+		ZIndex = C.ZIndex,
+		Enabled = C.Enabled,
+	})
 end
 
 return table.freeze(Layout)

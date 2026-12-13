@@ -1,7 +1,7 @@
 --!strict
 const Interfacer = require("../src")
 const Depth = 24000
-const Source = Interfacer.State(0)
+const Source = Interfacer.Signal(0)
 local Tail : Interfacer.Node<number> = Source
 local Middle : Interfacer.Node<number> = Source
 local Calculations = 0
