@@ -5,7 +5,9 @@ Windowed list and grid virtualizer for `ScrollingFrame`: renders only visible it
 instances as the user scrolls so large collections pay only for on-screen elements.
 
 ```luau
-local list = Virtualizer.mount(scroller, { count = function() return #rows:get() end, size = 48, render = row })
+local list = Virtualizer.Mount(scroller, { count = function()
+    return #rows:Get()
+end, size = 48, render = row })
 ```
 ]]
 
@@ -19,12 +21,12 @@ const UDim2 = Compat.UDim2
 const Vector2 = Compat.Vector2
 
 --[[
-Target alignment when scrolling an item into view via `Virtualizer.scrollOffset` or `scrollToIndex`.
+Target alignment when scrolling an item into view via `Virtualizer.ScrollOffset` or `scrollToIndex`.
 ]]
 export type Align = "start" | "center" | "end" | "nearest"
 
 --[[
-Inputs for `Virtualizer.layout` describing item count, row sizing, spacing, and optional incremental prefix reuse.
+Inputs for `Virtualizer.Layout` describing item count, row sizing, spacing, and optional incremental prefix reuse.
 ]]
 export type LayoutOptions = {
 	-- Total number of items in the collection.
@@ -44,7 +46,7 @@ export type LayoutOptions = {
 }
 
 --[[
-Immutable row-geometry snapshot produced by `Virtualizer.layout`.
+Immutable row-geometry snapshot produced by `Virtualizer.Layout`.
 ]]
 export type Layout = {
 	--[[
@@ -88,7 +90,7 @@ export type Range = {
 }
 
 --[[
-Configuration for `Virtualizer.mount`.
+Configuration for `Virtualizer.Mount`.
 ]]
 export type Options = {
 	-- Reactive total item count.
@@ -125,7 +127,7 @@ export type Options = {
 }
 
 --[[
-Handle returned by `Virtualizer.mount` exposing reactive scroll state and imperative scroll/lookup helpers.
+Handle returned by `Virtualizer.Mount` exposing reactive scroll state and imperative scroll/lookup helpers.
 ]]
 export type Virtualizer = {
 	--[[
@@ -192,8 +194,8 @@ const function FiniteOr(Value: number?, Fallback: number): number
 end
 
 --[[
-Computes row positions and canvas length for `options.count` items. Fixed row sizes compute in O(1); variable row
-sizes build prefix sums (extending `options.previous` incrementally when compatible) and binary-search `rowAt`.
+Computes row positions and canvas length for `options.Count` items. Fixed row sizes compute in O(1); variable row
+sizes build prefix sums (extending `options.Previous` incrementally when compatible) and binary-search `rowAt`.
 ]]
 function Virtualizer.Layout(OptionsLocal: LayoutOptions): Layout
 	const RawCount = FiniteOr(OptionsLocal.Count, 0)
@@ -376,7 +378,12 @@ function Virtualizer.Layout(OptionsLocal: LayoutOptions): Layout
 	return Built
 end
 
-const function ComputeRange(LayoutLocal: Layout, OffsetLocal: number, Length: number, Overscan: number?): (number, number)
+const function ComputeRange(
+	LayoutLocal: Layout,
+	OffsetLocal: number,
+	Length: number,
+	Overscan: number?
+): (number, number)
 	if
 		LayoutLocal.Count == 0
 		or LayoutLocal.Rows == 0
@@ -421,7 +428,13 @@ end
 Computes the clamped canvas scroll offset that places 1-based item `index` according to `align` (`"nearest"` moves the
 minimum distance, or stays unchanged if already in view). First and last rows include leading/trailing canvas padding.
 ]]
-function Virtualizer.ScrollOffset(LayoutLocal: Layout, Index: number, OffsetLocal: number, Length: number, AlignLocal: Align?): number
+function Virtualizer.ScrollOffset(
+	LayoutLocal: Layout,
+	Index: number,
+	OffsetLocal: number,
+	Length: number,
+	AlignLocal: Align?
+): number
 	if LayoutLocal.Count <= 0 or math.isnan(Index) then
 		return 0
 	end
@@ -436,7 +449,9 @@ function Virtualizer.ScrollOffset(LayoutLocal: Layout, Index: number, OffsetLoca
 	local TargetLocal: number
 	if AlignLocal == "center" then
 		TargetLocal = Start - (SafeLength - (Finish - Start)) / 2
-	elseif AlignLocal == "end" or (AlignLocal ~= "start" and Start >= SafeOffset and Finish > SafeOffset + SafeLength) then
+	elseif
+		AlignLocal == "end" or (AlignLocal ~= "start" and Start >= SafeOffset and Finish > SafeOffset + SafeLength)
+	then
 		TargetLocal = Finish - SafeLength
 	elseif AlignLocal == "start" or Start < SafeOffset then
 		TargetLocal = Start
@@ -769,7 +784,8 @@ function Virtualizer.Mount(Scroller: ScrollingFrame, OptionsLocal: Options): Vir
 				})
 			end)
 			const RangeLocal = Interfacer.Computed(function(Previous: any): Range
-				const FirstLocal, LastLocal = ComputeRange(LayoutLocal:Get(), OffsetLocal:Get(), Length:Get(), Overscan:Get())
+				const FirstLocal, LastLocal =
+					ComputeRange(LayoutLocal:Get(), OffsetLocal:Get(), Length:Get(), Overscan:Get())
 				const PrevRange = Previous :: Range?
 				if PrevRange ~= nil and PrevRange.First == FirstLocal and PrevRange.Last == LastLocal then
 					return PrevRange
@@ -831,7 +847,11 @@ function Virtualizer.Mount(Scroller: ScrollingFrame, OptionsLocal: Options): Vir
 					Element.Position = if Horizontal
 						then UDim2.new(0, Along, CrossScale, CrossOffset)
 						else UDim2.new(CrossScale, CrossOffset, 0, Along)
-					if SlotLocal.LastLength ~= LengthAlong or SlotLocal.LastColumns ~= Columns or SlotLocal.LastGap ~= Gap then
+					if
+						SlotLocal.LastLength ~= LengthAlong
+						or SlotLocal.LastColumns ~= Columns
+						or SlotLocal.LastGap ~= Gap
+					then
 						SlotLocal.LastLength = LengthAlong
 						SlotLocal.LastColumns = Columns
 						SlotLocal.LastGap = Gap
@@ -951,7 +971,8 @@ function Virtualizer.Mount(Scroller: ScrollingFrame, OptionsLocal: Options): Vir
 			-- The first item in view is the anchor; at the very top there is none, so new items above show.
 			const function RecordAnchor(Current: Layout)
 				if KeyOf and Current.Count > 0 and OffsetLocal:Peek() > 0 then
-					const Top = math.clamp((Current.RowAt(OffsetLocal:Peek()) - 1) * Current.Columns + 1, 1, Current.Count)
+					const Top =
+						math.clamp((Current.RowAt(OffsetLocal:Peek()) - 1) * Current.Columns + 1, 1, Current.Count)
 					AnchorIndex = Top
 					AnchorKey = KeyOf(Top)
 					AnchorDelta = OffsetLocal:Peek() - Current.OffsetOf(Top)

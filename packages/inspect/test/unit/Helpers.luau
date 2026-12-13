@@ -21,11 +21,11 @@ if IS_ROBLOX then
 	sert = require(ReplicatedStorage:WaitForChild("sert")) :: any
 else
 	sert = require("@sert") :: any
-	const fluxCompat = require("@flux/Compat") :: any
+	const fluxCompat = require("@interfacer/Compat") :: any
 	const env = sert.env.new()
 	env:bindCompat(fluxCompat)
 	fluxCompat.TypeOf = fluxCompat.typeof
-	Interfacer = require("@flux") :: any
+	Interfacer = require("@interfacer") :: any
 	Interfacer.Clock.Manual(true)
 	Testing = require("../../../../src/Inspect/Testing") :: any
 	Testing.Register("Globals", env)

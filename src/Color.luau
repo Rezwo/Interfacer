@@ -5,7 +5,7 @@
 Perceptual `Color3` utilities in Oklab (`lighten`, `saturate`, `mix`, `rotateHue`, and WCAG `contrast`/`readable`).
 
 ```luau
-const lighter = Interfacer.Color.lighten(Color3.fromHex("#6750A4"), 0.1)
+const lighter = Interfacer.Color.Lighten(Color3.fromHex("#6750A4"), 0.1)
 ```
 ]]
 
@@ -85,7 +85,10 @@ const function OklabToLinear(L: number, A: number, B: number, Clamped: boolean?)
 	const DL, DM, DS =
 		0.3963377774 * A + 0.2158037573 * B, -0.1055613458 * A - 0.0638541728 * B, -0.0894841775 * A - 1.2914855480 * B
 	const RLocal, GLocal, BLocal = LmsToRgb(L + DL, L + DM, L + DS)
-	if Clamped == false or (RLocal >= 0 and GLocal >= 0 and BLocal >= 0 and RLocal <= 1 and GLocal <= 1 and BLocal <= 1) then
+	if
+		Clamped == false
+		or (RLocal >= 0 and GLocal >= 0 and BLocal >= 0 and RLocal <= 1 and GLocal <= 1 and BLocal <= 1)
+	then
 		return RLocal, GLocal, BLocal
 	elseif
 		RLocal >= -GAMUT_SLACK
@@ -111,12 +114,16 @@ const function OklabToSRGB(L: number, A: number, B: number, Clamped: boolean?): 
 	const C3 = if Compat.Color3 == CachedColor3 and CachedColor3New ~= nil then CachedColor3New else RequireColor3(4)
 	const RLocal, GLocal, BLocal = OklabToLinear(L, A, B, Clamped)
 	return if Clamped ~= false
-		then C3(Math_clamp(FromLinear(RLocal), 0, 1), Math_clamp(FromLinear(GLocal), 0, 1), Math_clamp(FromLinear(BLocal), 0, 1))
+		then C3(
+			Math_clamp(FromLinear(RLocal), 0, 1),
+			Math_clamp(FromLinear(GLocal), 0, 1),
+			Math_clamp(FromLinear(BLocal), 0, 1)
+		)
 		else C3(FromLinear(RLocal), FromLinear(GLocal), FromLinear(BLocal))
 end
 
 --[[
-Linear and gamma sRGB conversion utilities under `Interfacer.Color.sRGB`.
+Linear and gamma sRGB conversion utilities under `Interfacer.Color.SRGB`.
 ]]
 const SRGB = table.freeze({
 	--[[
@@ -191,7 +198,11 @@ const Oklab = table.freeze({
 	Linearly interpolates between `l1` and `l2` in Oklab space by fraction `t`.
 	]]
 	Mix = function(L1Local: Vector3, L2Local: Vector3, T: number): Vector3
-		return Vec3(L1Local.X + (L2Local.X - L1Local.X) * T, L1Local.Y + (L2Local.Y - L1Local.Y) * T, L1Local.Z + (L2Local.Z - L1Local.Z) * T)
+		return Vec3(
+			L1Local.X + (L2Local.X - L1Local.X) * T,
+			L1Local.Y + (L2Local.Y - L1Local.Y) * T,
+			L1Local.Z + (L2Local.Z - L1Local.Z) * T
+		)
 	end,
 })
 

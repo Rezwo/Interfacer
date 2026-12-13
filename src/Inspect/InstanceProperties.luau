@@ -5,8 +5,10 @@ Live instance `ExplorerTypes.PropertyAdapter`: discovers class properties via `R
 `ValueTypes`, reads/writes properties, attributes, and tags, and monitors active selections via a shared poll loop.
 
 ```luau
-local properties = InstanceProperties.adapter({
-	instance = function(id) return instances[id] end,
+local properties = InstanceProperties.Adapter({
+	instance = function(id)
+    return instances[id]
+end,
 })
 ```
 ]]
@@ -42,14 +44,14 @@ export type TreeOptions = {
 }
 
 --[[
-Configuration table accepted by `InstanceProperties.adapter`.
+Configuration table accepted by `InstanceProperties.Adapter`.
 ]]
 export type Options = TreeOptions & {
 	Instance: (id: string) -> Instance?,
 }
 
 --[[
-Live instance property adapter handle returned by `InstanceProperties.adapter`.
+Live instance property adapter handle returned by `InstanceProperties.Adapter`.
 ]]
 export type Adapter = ExplorerTypes.PropertyAdapterBase & {
 	--[[
@@ -136,7 +138,9 @@ function InstanceProperties.ValueType(Reflected: unknown, ContentTypeLocal: unkn
 	elseif EngineLocal == "RefType" then
 		return { Kind = "Instance", ClassName = (ReflectedTbl :: { [string]: any }).InstanceType, Optional = true }
 	end
-	const NameLocal = if EngineLocal ~= nil and (ENGINE_NAMES[EngineLocal] or ScriptTypeLocal == nil) then EngineLocal else ScriptTypeLocal
+	const NameLocal = if EngineLocal ~= nil and (ENGINE_NAMES[EngineLocal] or ScriptTypeLocal == nil)
+		then EngineLocal
+		else ScriptTypeLocal
 	local Extra: { [string]: any }? = nil
 	if ContentTypeLocal ~= nil then
 		const AssetName = if ValueTypes.TypeOf(ContentTypeLocal).Kind == "EnumItem"
@@ -160,7 +164,7 @@ const function ContainsLocal(Capabilities: any, Needed: any): boolean
 end
 
 --[[
-Engine property category names omitted from `InstanceProperties.reflect` results (`EventReplicator`, `Internal`, `Debug`, `RenderingTest`).
+Engine property category names omitted from `InstanceProperties.Reflect` results (`EventReplicator`, `Internal`, `Debug`, `RenderingTest`).
 ]]
 InstanceProperties.HIDDEN_CATEGORIES = table.freeze({
 	EventReplicator = true,
@@ -275,7 +279,11 @@ end
 Returns reflected `PropertyInfo` entries for `className` under `security`, sorted alphabetically and cached per security capability key.
 When `sample` is provided, filters out properties that error when read on `sample`.
 ]]
-function InstanceProperties.Reflect(ClassNameLocal: string, SecurityLocal: unknown?, Sample: Instance?): { PropertyInfo }
+function InstanceProperties.Reflect(
+	ClassNameLocal: string,
+	SecurityLocal: unknown?,
+	Sample: Instance?
+): { PropertyInfo }
 	local CurrentCaps: any = nil
 	if SecurityLocal == nil or Sample ~= nil then
 		if (SecurityCapabilities :: any) ~= nil then
@@ -389,7 +397,9 @@ function InstanceProperties.Reflect(ClassNameLocal: string, SecurityLocal: unkno
 		const DeprecatedLocal = DisplayLocal.DeprecationMessage
 		const Info: PropertyInfo = {
 			Name = NameLocal,
-			Category = if type(DisplayLocal.Category) == "string" and DisplayLocal.Category ~= "" then DisplayLocal.Category else nil,
+			Category = if type(DisplayLocal.Category) == "string" and DisplayLocal.Category ~= ""
+				then DisplayLocal.Category
+				else nil,
 			Type = ValueTypeLocal,
 			ReadOnly = ReadOnly,
 			Deprecated = if type(DeprecatedLocal) == "string"
@@ -494,7 +504,7 @@ type PollEntry = {
 }
 
 --[[
-Creates a live `PropertyAdapter` over Instances resolved via `options.instance`. Reflects properties via
+Creates a live `PropertyAdapter` over Instances resolved via `options.Instance`. Reflects properties via
 `ReflectionService` (`reflect`), wires `Changed` / `AttributeChanged` / `Destroying` listeners, polls silent
 properties and tags up to `watchLimit` (default `WATCH_LIMIT = 20`) with FIFO promotion, and supports
 property, attribute, and tag edits (enforcing `canEdit`, `locked`, `writable`, and reflected `readOnly` rules
@@ -528,7 +538,8 @@ function InstanceProperties.Adapter(OptionsLocal: Options): Adapter
 				if (Instance :: any) ~= nil then
 					Succeeded, InstanceLocal = pcall(Instance.new, ClassNameLocal :: any)
 				end
-				const Built: Instance | false = if Succeeded and Interfacer.Compat.TypeOf(InstanceLocal) == "Instance"
+				const Built: Instance | false = if Succeeded
+						and Interfacer.Compat.TypeOf(InstanceLocal) == "Instance"
 					then InstanceLocal
 					else false
 				Fresh[ClassNameLocal] = Built
@@ -567,7 +578,10 @@ function InstanceProperties.Adapter(OptionsLocal: Options): Adapter
 					if Why == nil and Rule ~= nil then
 						Succeeded, Why = pcall(Rule, InstanceLocal, Info)
 					end
-					const Reason = if not Succeeded then WRITE_GUARD_FAILED elseif type(Why) == "string" then Why else nil
+					const Reason = if not Succeeded
+						then WRITE_GUARD_FAILED
+						elseif type(Why) == "string" then Why
+						else nil
 					if Reason ~= nil then
 						const ChangedLocal = table.clone(Info)
 						ChangedLocal.ReadOnly = Reason

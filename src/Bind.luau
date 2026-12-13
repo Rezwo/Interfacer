@@ -124,7 +124,9 @@ const function GetProp(Object: any, Key: string): any
 	return Object[Key]
 end
 const function WarnWrite(IsAttr: boolean, Property: string, TargetInstance: Instance, Failure: any)
-	Warn(`[Interfacer] failed to set {if IsAttr then "attribute" else "property"} "{Property}" of {TargetInstance:GetFullName()}: {Failure}`)
+	Warn(
+		`[Interfacer] failed to set {if IsAttr then "attribute" else "property"} "{Property}" of {TargetInstance:GetFullName()}: {Failure}`
+	)
 end
 const function ClaimKey(Property: string, IsAttr: boolean?): string
 	return if IsAttr then "$" .. Property else Property
@@ -171,7 +173,12 @@ const function DispatchListener(E: ListenerEntry, ValueLocal: any, Ver: number?)
 end
 const function WriteOneSafe(TargetInstance: Instance, Property: string, IsAttr: boolean, Val: any, WarnOnErr: boolean)
 	const Sa, S1, S2, S3, S4, S5, S6 = Suspend()
-	const Succeeded, Failure: any = (pcall :: any)(if IsAttr then SetAttributeLocal else SetProperty, TargetInstance, Property, Val)
+	const Succeeded, Failure: any = (pcall :: any)(
+		if IsAttr then SetAttributeLocal else SetProperty,
+		TargetInstance,
+		Property,
+		Val
+	)
 	Restore(Sa, S1, S2, S3, S4, S5, S6)
 	if not Succeeded and WarnOnErr then
 		WarnWrite(IsAttr, Property, TargetInstance, Failure)
@@ -337,9 +344,13 @@ const function PlaceChildOrder(ParentLocal: Instance, ChildLocal: Instance)
 		StaticOrder[ParentLocal] = if After > EffectNode then EffectNode else StaticOrder[ParentLocal]
 		return
 	end
-	const _, NextOrder =
-		ApplySingleOrder(ChildLocal, NextSlotOrder(ParentLocal, Sl, ChildSlotParent[ChildLocal] ~= ParentLocal, ChildLocal, nil), Floor)
-	Sl.tail, ChildSlotParent[ChildLocal], Sl.Slots[#Sl.Slots + 1] = NextOrder, ParentLocal, { Child = ChildLocal, Offset = Floor }
+	const _, NextOrder = ApplySingleOrder(
+		ChildLocal,
+		NextSlotOrder(ParentLocal, Sl, ChildSlotParent[ChildLocal] ~= ParentLocal, ChildLocal, nil),
+		Floor
+	)
+	Sl.tail, ChildSlotParent[ChildLocal], Sl.Slots[#Sl.Slots + 1] =
+		NextOrder, ParentLocal, { Child = ChildLocal, Offset = Floor }
 end
 const function UpdateChildrenSlot(ParentLocal: Instance?, BindState: ChildrenState, EndOrder: number?)
 	const Sl = if ParentLocal ~= nil then ParentSlots[ParentLocal] else nil
@@ -370,7 +381,12 @@ const function UpdateChildrenSlot(ParentLocal: Instance?, BindState: ChildrenSta
 end
 
 @native
-const function CollectChildren(ValueLocal: any, Into: { Instance }, Portals: { any }, Seen: { [any]: true }?): { Instance }
+const function CollectChildren(
+	ValueLocal: any,
+	Into: { Instance },
+	Portals: { any },
+	Seen: { [any]: true }?
+): { Instance }
 	if IsInstance(ValueLocal) then
 		Into[#Into + 1] = ValueLocal
 	elseif IsNode(ValueLocal) then
@@ -427,7 +443,9 @@ const function SyncPortals(Data: any, Portals: { any }, CountLocal: number)
 	end
 	Data.Portals, Data.NextPortals = MountedLocal, Old
 	for ILocal = 1, CountLocal do
-		MountedLocal[ILocal].Stop = if MountedLocal[ILocal].Stop == NOOP then Isolate(MountPortal, MountedLocal[ILocal].Spec) else MountedLocal[ILocal].Stop
+		MountedLocal[ILocal].Stop = if MountedLocal[ILocal].Stop == NOOP
+			then Isolate(MountPortal, MountedLocal[ILocal].Spec)
+			else MountedLocal[ILocal].Stop
 	end
 end
 @native
@@ -494,7 +512,8 @@ const function ApplyChildren(BindLocal: BindData, ValueLocal: any)
 	while IsNode(ValueLocal) do
 		ValueLocal = Get(ValueLocal)
 	end
-	const ChildrenLocal: { Instance }, Portals: { any } = BindLocal.ScratchChildren or {}, BindLocal.ScratchPortals or {}
+	const ChildrenLocal: { Instance }, Portals: { any } =
+		BindLocal.ScratchChildren or {}, BindLocal.ScratchPortals or {}
 	BindLocal.ScratchChildren, BindLocal.ScratchPortals = nil, nil
 	if IsPortal(ValueLocal) then
 		Portals[1] = ValueLocal
@@ -549,13 +568,19 @@ const function MakeGeoSync(InstanceLocal: Instance, NameLocal: string, Callback:
 		end
 	end
 end
-const function OnChanged(InstanceLocal: Instance, NameLocal: string, IsAttr: boolean?, Callback: (any) -> ()): RBXScriptConnection
+const function OnChanged(
+	InstanceLocal: Instance,
+	NameLocal: string,
+	IsAttr: boolean?,
+	Callback: (any) -> ()
+): RBXScriptConnection
 	if IsAttr then
 		return InstanceLocal:GetAttributeChangedSignal(NameLocal):Connect(function()
 			Callback(InstanceLocal:GetAttribute(NameLocal))
 		end)
 	elseif IS_ROBLOX and (NameLocal == "AbsoluteSize" or NameLocal == "AbsolutePosition") then
-		return InstanceLocal:GetPropertyChangedSignal(NameLocal):Connect(MakeGeoSync(InstanceLocal, NameLocal, Callback))
+		return InstanceLocal:GetPropertyChangedSignal(NameLocal)
+			:Connect(MakeGeoSync(InstanceLocal, NameLocal, Callback))
 	end
 	const RawInst: any = InstanceLocal
 	return InstanceLocal:GetPropertyChangedSignal(NameLocal):Connect(function()
@@ -639,7 +664,10 @@ const function CleanupChildrenBind<T>(NodeLocal: Graph.Node<T>, ParentLocal: Ins
 end
 const function StartBindEffect(NodeLocal: Graph.Node<any>, Data: BindData): Graph.Node<any>
 	Data.Flushed = false
-	const NodeGet: (any) -> any = if IsSignal(NodeLocal) then SignalGet elseif IsComputed(NodeLocal) then ComputedGet else Read
+	const NodeGet: (any) -> any = if IsSignal(NodeLocal)
+		then SignalGet
+		elseif IsComputed(NodeLocal) then ComputedGet
+		else Read
 	@native
 	const function RunBind()
 		const Notify, Binds: { BindEntry }?, Fns: { ListenerEntry }? = Data.Flushed, Data.Binds, Data.Fn
@@ -754,7 +782,8 @@ const Bind = {
 		end
 		Gui.LayoutOrder = Order
 		PinnedOrder[TargetInstance] = if Order == 0 then true else PinnedOrder[TargetInstance]
-		AutoOrder[TargetInstance], AutoOrderFloor[TargetInstance] = if Order > 0 then Order else nil, if Order > 0 then Order else nil
+		AutoOrder[TargetInstance], AutoOrderFloor[TargetInstance] =
+			if Order > 0 then Order else nil, if Order > 0 then Order else nil
 	end,
 	--- @ignore
 	PlaceChildOrder = PlaceChildOrder,
@@ -774,6 +803,17 @@ const Bind = {
 	BindDestroy = BindDestroy,
 	--- @ignore
 	Release = Release,
+	-- Revoke every prior claim before a row cleanup can issue reentrant writes.
+	RevokeInstance = function(Target: Instance)
+		local Previous = Claims[Target]
+		if Previous then
+			for Key in table.clone(Previous) do
+				if Claims[Target] == Previous then
+					Release(Target, Key)
+				end
+			end
+		end
+	end,
 	--- @ignore
 	IsPortal = IsPortal,
 }
@@ -809,9 +849,9 @@ Returns the underlying node from a
 `v` is not a model.
 
 ```luau
-const node = Interfacer.ModelNode(props.value)
+const node = Interfacer.ModelNode(props.Value)
 if node then
-	node:set(text)
+	node:Set(text)
 end
 ```
 ]]
@@ -908,7 +948,13 @@ function Bind.Listen<T>(NodeLocal: Graph.Node<T>, Callback: (value: T) -> ()): (
 end
 
 --- @ignore
-function Bind.From<T>(NodeLocal: Graph.Node<T>, InstanceLocal: Instance, NameLocal: string, IsAttribute: boolean?, IsTag: boolean?)
+function Bind.From<T>(
+	NodeLocal: Graph.Node<T>,
+	InstanceLocal: Instance,
+	NameLocal: string,
+	IsAttribute: boolean?,
+	IsTag: boolean?
+)
 	const AttributeLocal = IsAttribute == true
 	const RawNode: any, RawInst: any = NodeLocal, InstanceLocal
 	const function ApplyValue(Value: any)
@@ -988,7 +1034,10 @@ end
 const function FromSignal(SignalValue: any, Initial: any): Graph.Node<any>
 	const ConnectLocal = GetSignalConnector(SignalValue)
 	if ConnectLocal == nil then
-		error(`Interfacer.FromSignal expects an RBXScriptSignal or signal with :Connect(), got {CompatTypeof(SignalValue)}`, 2)
+		error(
+			`Interfacer.FromSignal expects an RBXScriptSignal or signal with :Connect(), got {CompatTypeof(SignalValue)}`,
+			2
+		)
 	end
 	const NodeLocal = Signal(Initial)
 	local Destroyed, Connection: any = false, nil
@@ -1206,7 +1255,9 @@ function Bind.Collection(Query: string, Root: Instance?): Graph.Node<{ Instance 
 						return
 					end
 					const OkH, H = TryMethod(TargetInstance, "HasTag", TagLocal)
-					if if OkH then H == true else select(2, TryMethod(Cs, "HasTag", TargetInstance, TagLocal)) == true then
+					if
+						if OkH then H == true else select(2, TryMethod(Cs, "HasTag", TargetInstance, TagLocal)) == true
+					then
 						OnAdd(TargetInstance)
 					end
 				end)
@@ -1231,8 +1282,10 @@ function Bind.Collection(Query: string, Root: Instance?): Graph.Node<{ Instance 
 			const NextItems: { Instance }, NextSet: { [Instance]: true } = {}, {}
 			for _, TargetInstance in Found do
 				if
-					(IgnoreInst == nil or (TargetInstance ~= IgnoreInst and not IsDescendantSafe(TargetInstance, IgnoreInst)))
-					and not NextSet[TargetInstance]
+					(
+						IgnoreInst == nil
+						or (TargetInstance ~= IgnoreInst and not IsDescendantSafe(TargetInstance, IgnoreInst))
+					) and not NextSet[TargetInstance]
 				then
 					NextSet[TargetInstance], NextItems[#NextItems + 1] = true, TargetInstance
 				end
@@ -1415,7 +1468,8 @@ function Bind.To<T>(
 	const Data, AttributeLocal, PendingToken = EnsureBindData(NodeLocal), IsAttribute == true, BindGeneration
 	const Key = ClaimKey(PropertyLocal, AttributeLocal)
 	Data.Eff, Data.Pin = Data.Eff or StartBindEffect(NodeLocal, Data), (Data.Pin or 0) + 1
-	const Succeeded, InitVerOrErr: any = pcall(BindToInit, NodeLocal, InstanceLocal, PropertyLocal, AttributeLocal, Key, PendingToken, SkipRelease)
+	const Succeeded, InitVerOrErr: any =
+		pcall(BindToInit, NodeLocal, InstanceLocal, PropertyLocal, AttributeLocal, Key, PendingToken, SkipRelease)
 	const Pin = (Data.Pin or 1) - 1
 	Data.Pin = if Pin > 0 then Pin else nil
 	const AfterOwned = Claims[InstanceLocal]
@@ -1583,7 +1637,8 @@ end
 --- @ignore
 function MountPortal(PortalLocal: any): () -> ()
 	const TargetSpec, RunInCtx: ((fn: (...any) -> ...any, ...any) -> ...any)? = PortalLocal[2], PortalLocal[4]
-	const StateLocal: { [string]: any } = { Content = PortalLocal[3], MountedInstances = {}, SubCleanups = {}, Stopped = false }
+	const StateLocal: { [string]: any } =
+		{ Content = PortalLocal[3], MountedInstances = {}, SubCleanups = {}, Stopped = false }
 	StateLocal.ClearFn = function()
 		ClearPortalMounted(StateLocal)
 	end

@@ -13,7 +13,7 @@ type ButtonProps = Interfacer.Props<"TextButton", {
 	onClick: (() -> ())?,
 }>
 
-const OWN: { "label" | "variant" | "onClick" } = { "label", "variant", "onClick" }
+const OWN: { "Label" | "variant" | "onClick" } = { "Label", "variant", "onClick" }
 
 const Button: Interfacer.Component<ButtonProps, TextButton> = function(props: ButtonProps): TextButton
 	const own, rest = Interfacer.Split(props, OWN)

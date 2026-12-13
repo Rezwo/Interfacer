@@ -6,7 +6,7 @@ under `Interfacer.Responsive`. For safe areas (topbar, notches, rounded corners)
 (`CoreUISafeInsets` or `DeviceSafeInsets`) and `ScreenGui.SafeAreaCompatibility` on the engine instance instead.
 
 ```luau
-Interfacer.New "UIScale" { Scale = Interfacer.Responsive.scale }
+Interfacer.New "UIScale" { Scale = Interfacer.Responsive.Scale }
 ```
 ]]
 
@@ -18,37 +18,37 @@ const Computed, Read, Signal = Graph.Computed, Graph.Read, Graph.Signal
 const SignalMT: any, IsObserved, Isolate = Graph._internal.SignalMT, Graph._internal.IsObserved, Graph._internal.Isolate
 
 --[[
-Axis policy used by `Interfacer.Responsive.scale` and `scaleOf`: `"min"`, `"width"`, `"height"`, or `"max"`.
+Axis policy used by `Interfacer.Responsive.Scale` and `scaleOf`: `"min"`, `"width"`, `"height"`, or `"max"`.
 ]]
 export type ScaleMode = "min" | "width" | "height" | "max"
 
 --[[
-Viewport width bracket returned by `Interfacer.Responsive.breakpoint`: `"phone"`, `"tablet"`, or `"desktop"`.
+Viewport width bracket returned by `Interfacer.Responsive.Breakpoint`: `"phone"`, `"tablet"`, or `"desktop"`.
 ]]
 export type Breakpoint = "phone" | "tablet" | "desktop"
 
 --[[
-Detected device platform reported by `Interfacer.Responsive.platform`: `"console"`, `"mobile"`, `"pc"`, or `"vr"`.
+Detected device platform reported by `Interfacer.Responsive.Platform`: `"console"`, `"mobile"`, `"pc"`, or `"vr"`.
 ]]
 export type Platform = "console" | "mobile" | "pc" | "vr"
 
 --[[
-Viewport display size category reported by `Interfacer.Responsive.displaySize`: `"Small"`, `"Medium"`, or `"Large"`.
+Viewport display size category reported by `Interfacer.Responsive.DisplaySize`: `"Small"`, `"Medium"`, or `"Large"`.
 ]]
 export type DisplaySize = "Small" | "Medium" | "Large"
 
 --[[
-Most recent input modality reported by `Interfacer.Responsive.input`: `"keyboard"`, `"touch"`, or `"gamepad"`.
+Most recent input modality reported by `Interfacer.Responsive.Input`: `"keyboard"`, `"touch"`, or `"gamepad"`.
 ]]
 export type Input = "keyboard" | "touch" | "gamepad"
 
 --[[
-Player preferred text size reported by `Interfacer.Responsive.textSize`: `"Medium"`, `"Large"`, `"Larger"`, or `"Largest"`.
+Player preferred text size reported by `Interfacer.Responsive.TextSize`: `"Medium"`, `"Large"`, `"Larger"`, or `"Largest"`.
 ]]
 export type TextSize = "Medium" | "Large" | "Larger" | "Largest"
 
 --[[
-Pixel width thresholds for `"phone"` and `"tablet"` breakpoints in `Interfacer.Responsive.config`.
+Pixel width thresholds for `"phone"` and `"tablet"` breakpoints in `Interfacer.Responsive.Config`.
 ]]
 export type Breakpoints = { Phone: number, Tablet: number }
 
@@ -58,7 +58,7 @@ Global responsive defaults shared by `Interfacer.Responsive` derived nodes (`ref
 export type Config = { Reference: Vector2, Mode: ScaleMode, Min: number?, Max: number?, Breakpoints: Breakpoints }
 
 --[[
-Per-call override configuration accepted by `Interfacer.Responsive.scaleOf` and `Interfacer.Responsive.breakpointOf`.
+Per-call override configuration accepted by `Interfacer.Responsive.ScaleOf` and `Interfacer.Responsive.BreakpointOf`.
 ]]
 export type PartialConfig = {
 	Reference: Vector2?,
@@ -128,7 +128,9 @@ const ConfigLocal: Config = setmetatable({}, {
 				error("Responsive.config.breakpoints must be a table or nil", 2)
 			end
 			const P = if ValueLocal ~= nil and ValueLocal.Phone ~= nil then ValueLocal.Phone else DEFAULT_BP.Phone
-			const TLocal = if ValueLocal ~= nil and ValueLocal.Tablet ~= nil then ValueLocal.Tablet else DEFAULT_BP.Tablet
+			const TLocal = if ValueLocal ~= nil and ValueLocal.Tablet ~= nil
+				then ValueLocal.Tablet
+				else DEFAULT_BP.Tablet
 			if not IsFinite(P) or not IsFinite(TLocal) then
 				error("Responsive.config.breakpoints thresholds must be finite numbers", 2)
 			elseif RawBp.Phone ~= P or RawBp.Tablet ~= TLocal or RawCfg.Breakpoints ~= BpProxy then
@@ -184,7 +186,11 @@ const function BreakpointFor(W: number, P: PartialConfig): Breakpoint
 	const Tb = if Ov and Ov.Tablet ~= nil then Ov.Tablet else RawBp.Tablet or DEFAULT_BP.Tablet
 	return if W < Ph then "phone" elseif W < Tb then "tablet" else "desktop"
 end
-const function DerivedOf<T>(Partial: PartialConfig?, Caller: string, Callback: (Vector2, PartialConfig) -> T): Graph.Node<T>
+const function DerivedOf<T>(
+	Partial: PartialConfig?,
+	Caller: string,
+	Callback: (Vector2, PartialConfig) -> T
+): Graph.Node<T>
 	if Partial ~= nil then
 		const Bp: any = if type(Partial) == "table" then Partial.Breakpoints else nil
 		if type(Partial) ~= "table" then
@@ -207,12 +213,15 @@ const function DerivedOf<T>(Partial: PartialConfig?, Caller: string, Callback: (
 	const Source = Configuration.Viewport or ViewportLocal
 	return Computed(function(): T
 		ConfigVersion:Get()
-		return Callback((if Source == ViewportLocal then ViewportLocal:Get() else Read(Source)) or ViewportLocal:Get(), Configuration)
+		return Callback(
+			(if Source == ViewportLocal then ViewportLocal:Get() else Read(Source)) or ViewportLocal:Get(),
+			Configuration
+		)
 	end)
 end
 
 --[[
-Creates a derived `scale` node with per-surface config overrides merged over `Interfacer.Responsive.config`.
+Creates a derived `scale` node with per-surface config overrides merged over `Interfacer.Responsive.Config`.
 ]]
 const function ScaleOf(Partial: PartialConfig?): Graph.Node<number>
 	return DerivedOf(Partial, "scaleOf", function(Vp, Configuration)
@@ -221,7 +230,7 @@ const function ScaleOf(Partial: PartialConfig?): Graph.Node<number>
 end
 
 --[[
-Creates a derived `breakpoint` node with per-surface threshold overrides merged over `Interfacer.Responsive.config`.
+Creates a derived `breakpoint` node with per-surface threshold overrides merged over `Interfacer.Responsive.Config`.
 ]]
 const function BreakpointOf(Partial: PartialConfig?): Graph.Node<Breakpoint>
 	return DerivedOf(Partial, "breakpointOf", function(Vp, Configuration)
@@ -230,7 +239,7 @@ const function BreakpointOf(Partial: PartialConfig?): Graph.Node<Breakpoint>
 end
 
 --[[
-UI scale factor derived from `viewport` (`1.0` at `config.reference`).
+UI scale factor derived from `viewport` (`1.0` at `config.Reference`).
 ]]
 const ScaleLocal: Graph.Node<number> = ScaleOf()
 
@@ -329,7 +338,17 @@ const PreferredTransparencyLocal: Graph.State<number> = Signal(1)
 
 if IsClientLocal then
 	const Workspace, Refreshers: { [any]: () -> () }, LastEngine: { [any]: any } = GetService("Workspace"), {}, {}
-	for _, NodeLocal in { PlatformLocal, DisplaySizeLocal, InputLocal, ViewportLocal, TextSizeLocal, ReducedMotion, PreferredTransparencyLocal } :: { any } do
+	for _, NodeLocal in
+		{
+			PlatformLocal,
+			DisplaySizeLocal,
+			InputLocal,
+			ViewportLocal,
+			TextSizeLocal,
+			ReducedMotion,
+			PreferredTransparencyLocal,
+		} :: { any }
+	do
 		LastEngine[NodeLocal] = NodeLocal:Peek()
 	end
 	const NodeMT: { [string]: any } = table.clone(SignalMT)
@@ -387,7 +406,12 @@ if IsClientLocal then
 		const Succeeded, SignalValue = pcall(Object.GetPropertyChangedSignal, Object, Property)
 		return if Succeeded and SignalValue ~= nil then SignalValue:Connect(Callback) else nil
 	end
-	const function WatchProp(Object: any, Property: string, NodeLocal: Graph.State<any>, Map: ((any) -> any)?): RBXScriptConnection?
+	const function WatchProp(
+		Object: any,
+		Property: string,
+		NodeLocal: Graph.State<any>,
+		Map: ((any) -> any)?
+	): RBXScriptConnection?
 		const Connection = ConnectProp(Object, Property, function()
 			SeedProp(Object, Property, NodeLocal, Map, false)
 		end)
@@ -420,7 +444,11 @@ if IsClientLocal then
 		end
 		return nil
 	end
-	const function AttachSingle(NodeLocal: Graph.State<any>, Refresh: () -> (), ConnectLocal: () -> RBXScriptConnection?)
+	const function AttachSingle(
+		NodeLocal: Graph.State<any>,
+		Refresh: () -> (),
+		ConnectLocal: () -> RBXScriptConnection?
+	)
 		local Connection: RBXScriptConnection? = nil
 		AttachLazy(NodeLocal, Refresh, function()
 			Connection = ConnectLocal()

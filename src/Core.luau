@@ -164,11 +164,11 @@ Table configuration accepted by `Interfacer.Tween` in place of `TweenInfo`.
 ]]
 export type TweenConfig = MotionModule.TweenConfig
 --[[
-Frame phase accepted by `Interfacer.Clock.connect`.
+Frame phase accepted by `Interfacer.Clock.Connect`.
 ]]
 export type ClockPhase = ClockModule.Phase
 --[[
-Single-slot timer handle returned by `Interfacer.Clock.slot()`.
+Single-slot timer handle returned by `Interfacer.Clock.Slot()`.
 ]]
 export type ClockSlot = ClockModule.Slot
 --[[
@@ -192,11 +192,11 @@ Read-only cross-runtime datatypes table exposed as `Interfacer.Compat`.
 ]]
 export type Datatypes = CompatModule.Datatypes
 --[[
-Axis policy used by `Interfacer.Responsive.scale` and `scaleOf`.
+Axis policy used by `Interfacer.Responsive.Scale` and `scaleOf`.
 ]]
 export type ScaleMode = ResponsiveModule.ScaleMode
 --[[
-Viewport width bracket reported by `Interfacer.Responsive.breakpoint`.
+Viewport width bracket reported by `Interfacer.Responsive.Breakpoint`.
 ]]
 export type Breakpoint = ResponsiveModule.Breakpoint
 --[[
@@ -204,27 +204,27 @@ Pixel width thresholds for `"phone"` and `"tablet"` breakpoints.
 ]]
 export type Breakpoints = ResponsiveModule.Breakpoints
 --[[
-Global responsive defaults table exposed as `Interfacer.Responsive.config`.
+Global responsive defaults table exposed as `Interfacer.Responsive.Config`.
 ]]
 export type ResponsiveConfig = ResponsiveModule.Config
 --[[
-Per-call override configuration accepted by `Interfacer.Responsive.scaleOf` and `breakpointOf`.
+Per-call override configuration accepted by `Interfacer.Responsive.ScaleOf` and `breakpointOf`.
 ]]
 export type ResponsivePartialConfig = ResponsiveModule.PartialConfig
 --[[
-Most recent input modality reported by `Interfacer.Responsive.input`.
+Most recent input modality reported by `Interfacer.Responsive.Input`.
 ]]
 export type Input = ResponsiveModule.Input
 --[[
-Detected device platform reported by `Interfacer.Responsive.platform`.
+Detected device platform reported by `Interfacer.Responsive.Platform`.
 ]]
 export type Platform = ResponsiveModule.Platform
 --[[
-Player preferred text size reported by `Interfacer.Responsive.textSize`.
+Player preferred text size reported by `Interfacer.Responsive.TextSize`.
 ]]
 export type TextSize = ResponsiveModule.TextSize
 --[[
-Viewport display size category reported by `Interfacer.Responsive.displaySize`.
+Viewport display size category reported by `Interfacer.Responsive.DisplaySize`.
 ]]
 export type DisplaySize = ResponsiveModule.DisplaySize
 --[[
@@ -329,8 +329,8 @@ const Interfacer = table.freeze(setmetatable({
 	Store = StoreModule.Store,
 	--[[
 	Network-synchronized signals replicated from the server to clients once per frame. Call `Interfacer.Sync(key, initial?)` to
-	create or look up a synced signal, `Interfacer.Sync.get(key)` to look up without creating, `Interfacer.Sync.ready` to wait for
-	initial client sync completion, and `Interfacer.Sync.flush()` to send pending changes immediately.
+	create or look up a synced signal, `Interfacer.Sync.Get(key)` to look up without creating, `Interfacer.Sync.Ready` to wait for
+	initial client sync completion, and `Interfacer.Sync.Flush()` to send pending changes immediately.
 	]]
 	Sync = SyncModule.Sync,
 	Signal = Graph.Signal,

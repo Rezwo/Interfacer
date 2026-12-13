@@ -5,17 +5,19 @@ Shared lookup cache for asynchronous Roblox queries (user names, catalog prices,
 in-flight lookups per slot, caches answers by key, and notifies mounted watchers when values change.
 
 ```luau
-local cache = LookupCache.new() :: LookupCache.Cache<string, boolean>
-local found = cache.once(key, function() return service.get(id) end) -- yields; nil when it errored
-if found ~= nil then cache.set(key, found) end
-cache.watch(key, refresh) -- auto-cleaned under active scope
+local cache = LookupCache.New() :: LookupCache.Cache<string, boolean>
+local found = cache.Once(key, function()
+    return service.Get(id)
+end) -- yields; nil when it errored
+if found ~= nil then cache.Set(key, found) end
+cache.Watch(key, refresh) -- auto-cleaned under active scope
 ```
 ]]
 
 const Interfacer = require("../Core")
 
 --[[
-Keyed lookup cache handle returned by `LookupCache.new`, with optional LRU eviction that preserves watched, kept, and
+Keyed lookup cache handle returned by `LookupCache.New`, with optional LRU eviction that preserves watched, kept, and
 in-flight keys.
 ]]
 export type Cache<K, V> = {

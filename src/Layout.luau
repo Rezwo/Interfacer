@@ -445,7 +445,8 @@ function Layout.Padding(ValueLocal: Reactive<Length | PaddingSides>): UIPadding
 		end
 	else
 		const SideLocal = ToUDim(ValueLocal)
-		Properties.PaddingTop, Properties.PaddingBottom, Properties.PaddingLeft, Properties.PaddingRight = SideLocal, SideLocal, SideLocal, SideLocal
+		Properties.PaddingTop, Properties.PaddingBottom, Properties.PaddingLeft, Properties.PaddingRight =
+			SideLocal, SideLocal, SideLocal, SideLocal
 	end
 	return Construct("UIPadding", Properties)
 end

@@ -5,7 +5,11 @@ Control flow, list mapping, and keyed selection helpers (`show`, `showKeyed`, `s
 `forValue`, `forKey`, `forIndex`, `selector`).
 
 ```luau
-Interfacer.Show(loggedIn, function() return Profile {} end, function() return SignIn {} end)
+Interfacer.Show(loggedIn, function()
+    return Profile {}
+end, function()
+    return SignIn {}
+end)
 ```
 ]]
 
@@ -162,7 +166,8 @@ const function ShowSelect(Value: any, CLocal: any, FLocal: any, KeyedLocal: any)
 end
 const function SwitchSelect(Value: any, Map: { [any]: any }): (any, any)
 	const FLocal = Map[Value]
-	return if FLocal == nil and Map[OTHERWISE] ~= nil then OTHERWISE else Value, if FLocal == nil then Map[OTHERWISE] else FLocal
+	return if FLocal == nil and Map[OTHERWISE] ~= nil then OTHERWISE else Value,
+		if FLocal == nil then Map[OTHERWISE] else FLocal
 end
 const function DestroyRow(Row: MapperRow)
 	DestroyNode(Row.Node)
@@ -286,7 +291,13 @@ type function SwitchReturn(Map: type, KeyType: type): type
 			or IsExternSubtype(Key, Target)
 	end
 	const function IsSubtype(Subscription: type, Sup: type): boolean
-		if Sup:is("any") or Sup:is("unknown") or Subscription:is("any") or Subscription:is("never") or Subscription == Sup then
+		if
+			Sup:is("any")
+			or Sup:is("unknown")
+			or Subscription:is("any")
+			or Subscription:is("never")
+			or Subscription == Sup
+		then
 			return true
 		elseif Subscription:is("union") then
 			for _, CLocal in Subscription:components() do
@@ -532,13 +543,13 @@ const function CreateMapper(
 	assert(type(MapFn) == "function", "mapFn must be a function")
 	assert(FallbackFn == nil or type(FallbackFn) == "function", "fallback must be a function")
 	const EmptyFn: (() -> any)?, HasItems, Rows: { [any]: MapperRow } = FallbackFn, KeyOf ~= nil, {}
-	local Gen, CacheN, RebuildAborted, Destroyed = 0, 0, false, false
+	local Gen, CacheCount, RebuildAborted, Destroyed = 0, 0, false, false
 	local FallbackOwner: Node<any>?, FallbackItem: any, FallbackOut: { any }? = nil, nil, nil
-	local LastOut: { any }?, LastOutCount, RowA: any, RowB: any = nil, -1, nil, nil
+	local LastOut: { any }?, LastOutCount, FirstCachedRow: any, SecondCachedRow: any = nil, -1, nil, nil
 	local CurList: any, CurOut: { any }?, CurMatched, CurSeen, CurAdded, CurLen = nil, nil, 0, 0, 0, 0
 	const function Build()
-		const ALocal, BLocal = RowA, RowB
-		RowA, RowB = nil, nil
+		const ALocal, BLocal = FirstCachedRow, SecondCachedRow
+		FirstCachedRow, SecondCachedRow = nil, nil
 		return Map(ALocal, BLocal)
 	end
 	const function ClearFallback()
@@ -566,18 +577,24 @@ const function CreateMapper(
 		end
 		return FallbackOut :: { any }
 	end
-	const function MountNewRow(KeyLocal: any, IndexLocal: any, ValueLocal: any, Held: any, CurGen: number): (boolean, any)
+	const function MountNewRow(
+		KeyLocal: any,
+		IndexLocal: any,
+		ValueLocal: any,
+		Held: any,
+		CurGen: number
+	): (boolean, any)
 		const NodeLocal, ActiveCtx = NewValue(Held), GetCtx()
 		if ActiveCtx ~= nil then
 			rawget(NodeLocal :: any, 1).Ctx = ActiveCtx
 		end
 		const ItemNode: Node<any>? = if HasItems then NewValue(ValueLocal) else nil
-		RowA, RowB =
+		FirstCachedRow, SecondCachedRow =
 			if HasItems then NodeLocal elseif KeyedByValue then NodeLocal else IndexLocal,
 			if HasItems then ItemNode elseif KeyedByValue then ValueLocal else NodeLocal
 		const Succeeded, Mapped = pcall(WithOwner, NodeLocal, Build)
 		if Destroyed or not Succeeded then
-			RowA, RowB = nil, nil
+			FirstCachedRow, SecondCachedRow = nil, nil
 			DestroyNode(NodeLocal)
 			DropNode(ItemNode)
 			if Destroyed then
@@ -589,12 +606,14 @@ const function CreateMapper(
 			error(Mapped, 0)
 		end
 		Rows[KeyLocal], CurAdded =
-			{ Node = NodeLocal, Item = ItemNode, Mapped = Mapped, Gen = CurGen, Held = Held, Val = ValueLocal }, CurAdded + 1
+			{ Node = NodeLocal, Item = ItemNode, Mapped = Mapped, Gen = CurGen, Held = Held, Val = ValueLocal },
+			CurAdded + 1
 		return false, Mapped
 	end
 	@native
 	const function BuildLoop(): boolean
-		const Current, CurGen, Previous, PrevCount, Length = CurList :: { [any]: any }, Gen, LastOut, LastOutCount, CurLen
+		const Current, CurGen, Previous, PrevCount, Length =
+			CurList :: { [any]: any }, Gen, LastOut, LastOutCount, CurLen
 		local MatchedPrefix, Seen, Out = 0, 0, nil :: { any }?
 		for IndexLocal, ValueLocal in Current do
 			if Destroyed then
@@ -649,7 +668,12 @@ const function CreateMapper(
 				Mapped = Built
 			end
 			if Out == nil then
-				if Previous ~= nil and IndexLocal == MatchedPrefix + 1 and IndexLocal <= PrevCount and Previous[IndexLocal] == Mapped then
+				if
+					Previous ~= nil
+					and IndexLocal == MatchedPrefix + 1
+					and IndexLocal <= PrevCount
+					and Previous[IndexLocal] == Mapped
+				then
 					MatchedPrefix = IndexLocal
 				else
 					const Created: { any } = table.create(Length)
@@ -678,19 +702,19 @@ const function CreateMapper(
 			return {}
 		end
 		RebuildAborted = false
-		if MustScan or Seen ~= CacheN + Added then
-			local LiveN = 0
+		if MustScan or Seen ~= CacheCount + Added then
+			local LiveCount = 0
 			for Key, R in Rows do
 				if R.Gen ~= Gen then
 					Rows[Key] = nil
 					DestroyRow(R)
 				else
-					LiveN += 1
+					LiveCount += 1
 				end
 			end
-			CacheN = LiveN
+			CacheCount = LiveCount
 		else
-			CacheN += Added
+			CacheCount += Added
 		end
 		if Seen == 0 and EmptyFn ~= nil then
 			return RenderFallback()
@@ -715,13 +739,13 @@ const function CreateMapper(
 			DestroyRow(R)
 		end
 		table.clear(Rows)
-		CacheN, RebuildAborted = 0, false
+		CacheCount, RebuildAborted = 0, false
 	end
 	const self = Computed(function()
 		const Current = Read(List) :: { any }
 		if type(Current) ~= "table" then
 			LastOut, LastOutCount = nil, -1
-			if CacheN > 0 or RebuildAborted or next(Rows) ~= nil then
+			if CacheCount > 0 or RebuildAborted or next(Rows) ~= nil then
 				Untrack(ClearRowsUntracked)
 			end
 			if EmptyFn ~= nil then
@@ -778,7 +802,7 @@ const function ForKey(List: any, KeyOf: any, MapFn: any, FallbackFn: any?): Node
 end
 
 --[[
-Keyed O(1) reactive selector returned by `Interfacer.Selector`. Call `selector(key)` or `selector:get(key)` to track whether
+Keyed O(1) reactive selector returned by `Interfacer.Selector`. Call `selector(key)` or `selector:Get(key)` to track whether
 `key` matches the source value.
 ]]
 export type Selector<K> = setmetatable<{
@@ -850,7 +874,8 @@ Creates a keyed selector that tracks which key matches `source` in O(1) time (or
 `equals` comparator).
 ]]
 const function SelectorLocal<S, K>(SourceLocal: S, Equals: ((sourceValue: Graph.Unwrap<S>, key: K) -> boolean)?): Selector<K>
-	const SweepSignal, Nodes: { [any]: Graph.Node<boolean> }, SourceIsSignal = NewValue(false), {}, IsSignal(SourceLocal)
+	const SweepSignal, Nodes: { [any]: Graph.Node<boolean> }, SourceIsSignal =
+		NewValue(false), {}, IsSignal(SourceLocal)
 	const self: any = setmetatable({
 		_nodes = Nodes,
 		_count = 0,
@@ -874,7 +899,10 @@ const function SelectorLocal<S, K>(SourceLocal: S, Equals: ((sourceValue: Graph.
 			end
 		else
 			for Key, NodeLocal in Nodes do
-				SignalSet(NodeLocal, Equals(ValueLocal, if Key == NIL_KEY then nil elseif Key == NAN_KEY then 0 / 0 else Key))
+				SignalSet(
+					NodeLocal,
+					Equals(ValueLocal, if Key == NIL_KEY then nil elseif Key == NAN_KEY then 0 / 0 else Key)
+				)
 			end
 		end
 	end
@@ -927,8 +955,12 @@ return table.freeze({
 
 	```luau
 	Interfacer.Switch(state) {
-		loading = function() return Spinner {} end,
-		[Interfacer.Otherwise] = function(value) return Label { text = value } end,
+		loading = function()
+    return Spinner {}
+end,
+		[Interfacer.Otherwise] = function(value)
+    return Label { text = value }
+end,
 	}
 	```
 	]]

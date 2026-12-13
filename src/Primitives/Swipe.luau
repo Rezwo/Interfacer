@@ -5,7 +5,7 @@ Directional swipe recognizer for `GuiObject` targets combining Roblox's `TouchSw
 and optional live drag/release callbacks.
 
 ```luau
-local swipe = Swipe.new(panel, {
+local swipe = Swipe.New(panel, {
 	axis = "x",
 	onSwipe = function(direction) turnPage(direction) end,
 })
@@ -26,7 +26,7 @@ const Enum = Interfacer.Compat.Enum
 const Vector2 = Interfacer.Compat.Vector2
 
 --[[
-Recognized cardinal swipe direction passed to `options.onSwipe`.
+Recognized cardinal swipe direction passed to `options.OnSwipe`.
 ]]
 export type Direction = "left" | "right" | "up" | "down"
 
@@ -36,7 +36,7 @@ Axis constraint for swipe and pointer tracking (`"x"`, `"y"`, or `"both"`).
 export type Axis = "x" | "y" | "both"
 
 --[[
-Configuration for `Swipe.new`.
+Configuration for `Swipe.New`.
 ]]
 export type Options = {
 	-- Callback invoked when a swipe completes along an allowed axis.
@@ -62,15 +62,15 @@ export type Options = {
 }
 
 --[[
-Handle returned by `Swipe.new` and looked up via `Swipe.of`.
+Handle returned by `Swipe.New` and looked up via `Swipe.Of`.
 ]]
 export type Swipe = {
 	--[[
-	Options table originally passed to `Swipe.new`.
+	Options table originally passed to `Swipe.New`.
 	]]
 	read Options: Options,
 	--[[
-	Disconnects input tracking and removes the handle from `Swipe.of`.
+	Disconnects input tracking and removes the handle from `Swipe.Of`.
 	]]
 	read Destroy: (self: unknown) -> (),
 }

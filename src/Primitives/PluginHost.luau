@@ -1,7 +1,7 @@
 --!strict
 --!optimize 2
 --[[
-	Internal helper for discovering an element's hosting `PluginGui`, syncing `Input.watchPluginGui` across
+	Internal helper for discovering an element's hosting `PluginGui`, syncing `Input.WatchPluginGui` across
 	reparenting, and checking Roblox gamepad selection eligibility.
 ]]
 

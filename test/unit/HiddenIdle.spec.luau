@@ -1,16 +1,20 @@
 --!strict
-const Interfacer = require(game:GetService("ReplicatedStorage").InterfacerVirtual)
-const RunService = game:GetService("RunService")
+const Environment = if game ~= nil
+	then require(game:GetService("ReplicatedStorage"):WaitForChild("Interfacer.lib"):WaitForChild("env"))
+	else require("../lib/env")
+const Interfacer = Environment.Interfacer
+const Primitives = Interfacer.LoadPrimitives()
 
-return function()
+Environment.sert.test.client("virtual collection · hidden scrolling stays idle until restored", function()
+	const RunService = game:GetService("RunService")
 	local Checks = 0
-	local function Check(Condition : boolean, Description : string)
+	local function Check(Condition: boolean, Description: string)
 		assert(Condition, Description)
 		Checks += 1
 	end
-	local Host : ScreenGui
-	local Viewport : ScrollingFrame
-	local Collection : Interfacer.VirtualCollection
+	local Host: ScreenGui
+	local Viewport: ScrollingFrame
+	local Collection
 	local Player = assert(game:GetService("Players").LocalPlayer)
 	local Owner = Interfacer.Scope(function()
 		Host = Interfacer.New("ScreenGui")({ Parent = Player:WaitForChild("PlayerGui") })
@@ -19,9 +23,9 @@ return function()
 		for Index = 1, #Items do
 			Items[Index] = Index
 		end
-		Collection = Interfacer.VirtualCollection(Viewport, {
+		Collection = Primitives.VirtualCollection(Viewport, {
 			Items = Items,
-			GetKey = function(Value : number)
+			GetKey = function(Value: number)
 				return Value
 			end,
 			Layout = { Kind = "List", ItemHeight = 40 },
@@ -30,7 +34,7 @@ return function()
 			end,
 		})
 	end)
-	local function WaitFrames(Count : number)
+	local function WaitFrames(Count: number)
 		for _ = 1, Count do
 			RunService.Heartbeat:Wait()
 		end
@@ -50,8 +54,10 @@ return function()
 		Check(Viewport.CanvasPosition.Y ~= OriginalOffset, "native canvas really changed while hidden")
 		local Statistics = Collection:GetStatistics()
 		Check(Statistics.MountedRows == 0, "hidden scrolling does not remount rows")
-		Check(Statistics.Reconciliations == Reconciliations,
-			`hidden scrolling must stay idle: {Statistics.Reconciliations - Reconciliations} unexpected reconciliations`)
+		Check(
+			Statistics.Reconciliations == Reconciliations,
+			`hidden scrolling must stay idle: {Statistics.Reconciliations - Reconciliations} unexpected reconciliations`
+		)
 		Host.Enabled = true
 		WaitFrames(8)
 		Check(Collection:GetStatistics().MountedRows > 0, "show restores the list after hidden scrolling")
@@ -60,5 +66,5 @@ return function()
 	if not Passed then
 		error(Failure, 0)
 	end
-	return Checks
-end
+	assert(Checks == 6)
+end)

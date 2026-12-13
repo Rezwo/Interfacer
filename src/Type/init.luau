@@ -157,7 +157,11 @@ end
 --- @ignore
 type function nodeValue(TLocal: type): type?
 	const GLocal = if TLocal:is("table") then TLocal:readproperty(types.singleton("Get")) else nil
-	return if GLocal and GLocal:is("function") and TLocal:readproperty(types.singleton("Peek")) then fnReturn(GLocal) else nil
+	return if GLocal
+			and GLocal:is("function")
+			and TLocal:readproperty(types.singleton("Peek"))
+		then fnReturn(GLocal)
+		else nil
 end
 --- @ignore
 type function combineList(List: { type }, Intersect: boolean): type
@@ -551,7 +555,9 @@ export type function Properties(InstanceLocal: type?)
 			end
 		end
 		const BranchMaps: { { [string]: MemberInfo } } = {}
-		for _, Part in if InstanceLocal and InstanceLocal:is("union") then InstanceLocal:components() else { InstanceLocal } do
+		for _, Part in
+			if InstanceLocal and InstanceLocal:is("union") then InstanceLocal:components() else { InstanceLocal }
+		do
 			if Part == nil or not Part:is("nil") then
 				table.insert(BranchMaps, CollectBranch(Part))
 			end
@@ -736,7 +742,10 @@ export type function Partial(TLocal: type): type
 		end
 		return unionOrSingle(Parts, types.newtable())
 	end
-	const Flat = if TLocal:is("intersection") then flattenTable(TLocal, true) elseif TLocal:is("table") then TLocal else nil
+	const Flat = if TLocal:is("intersection")
+		then flattenTable(TLocal, true)
+		elseif TLocal:is("table") then TLocal
+		else nil
 	if Flat == nil then
 		return TLocal
 	end
@@ -942,7 +951,9 @@ end
 --- @within Interfacer
 --- @private
 export type function SplitFirst(TLocal: type, G1: type): type
-	return if isAbsent(G1) then CloneProps(TLocal) else pickWhere(TLocal, G1, types.singleton(nil), types.singleton(true))
+	return if isAbsent(G1)
+		then CloneProps(TLocal)
+		else pickWhere(TLocal, G1, types.singleton(nil), types.singleton(true))
 end
 --- @within Interfacer
 --- @private
@@ -997,7 +1008,13 @@ export type function PropKeys(InstanceLocal: type): type
 			const IsExt = Cur:is("extern")
 			for K, V in Cur:properties() do
 				const NameLocal = if K:is("singleton") then K:value() else nil
-				if NameLocal == nil or NameLocal == true or NameLocal == false or Seen[NameLocal :: string] or V.read == nil then
+				if
+					NameLocal == nil
+					or NameLocal == true
+					or NameLocal == false
+					or Seen[NameLocal :: string]
+					or V.read == nil
+				then
 					continue
 				end
 				if IsExt and (V.read:is("function") or (V.read:is("intersection") and isFunctionType(V.read))) then

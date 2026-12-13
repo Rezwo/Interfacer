@@ -6,7 +6,7 @@ Keyboard and gamepad shortcuts scoped to the screens and components that registe
 highest `priority` (then the newest binding) wins.
 
 ```luau
-Hotkeys.bind("Ctrl+K", openPalette, { description = "Search commands", group = "General" })
+Hotkeys.Bind("Ctrl+K", openPalette, { description = "Search commands", group = "General" })
 ```
 ]]
 
@@ -20,7 +20,7 @@ const Enum = Interfacer.Compat.Enum
 const UNKNOWN_KEY: any = if Enum ~= nil and Enum.KeyCode ~= nil then (Enum.KeyCode :: any).Unknown else nil
 
 --[[
-Parsed key combination returned by `Hotkeys.parse` and stored on `Binding.combos`.
+Parsed key combination returned by `Hotkeys.Parse` and stored on `Binding.Combos`.
 ]]
 export type Combo = {
 	--[[
@@ -54,7 +54,7 @@ export type Combo = {
 }
 
 --[[
-Configuration passed to `Hotkeys.bind`.
+Configuration passed to `Hotkeys.Bind`.
 ]]
 export type Options = {
 	--[[
@@ -74,11 +74,11 @@ export type Options = {
 	]]
 	Typing: boolean?,
 	--[[
-	Human-readable description included by `Hotkeys.list()` for shortcuts sheets.
+	Human-readable description included by `Hotkeys.List()` for shortcuts sheets.
 	]]
 	Description: string?,
 	--[[
-	Optional section group label used when sorting `Hotkeys.list()` entries.
+	Optional section group label used when sorting `Hotkeys.List()` entries.
 	]]
 	Group: string?,
 	--[[
@@ -88,7 +88,7 @@ export type Options = {
 }
 
 --[[
-Registered shortcut handle returned by `Hotkeys.bind`.
+Registered shortcut handle returned by `Hotkeys.Bind`.
 ]]
 export type Binding = {
 	--[[
@@ -102,23 +102,23 @@ export type Binding = {
 }
 
 --[[
-Described shortcut entry returned by `Hotkeys.list()`.
+Described shortcut entry returned by `Hotkeys.List()`.
 ]]
 export type Entry = {
 	--[[
-	Display label formatted by `Hotkeys.label` (for example, `"Ctrl+Shift+O"` or `"Y"`).
+	Display label formatted by `Hotkeys.Label` (for example, `"Ctrl+Shift+O"` or `"Y"`).
 	]]
 	Label: string,
 	--[[
-	Canonical combo string formatted by `Hotkeys.format` (for example, `"Ctrl+Shift+O"` or `"ButtonY"`).
+	Canonical combo string formatted by `Hotkeys.Format` (for example, `"Ctrl+Shift+O"` or `"ButtonY"`).
 	]]
 	Combo: string,
 	--[[
-	Shortcut description provided in `Options.description`.
+	Shortcut description provided in `Options.Description`.
 	]]
 	Description: string,
 	--[[
-	Optional group label provided in `Options.group`.
+	Optional group label provided in `Options.Group`.
 	]]
 	Group: string?,
 	--[[
@@ -128,8 +128,8 @@ export type Entry = {
 }
 
 --[[
-Roblox `InputBinding` instance or compatible table accepted by `Hotkeys.fromBinding`, `Hotkeys.formatBinding`, and
-`Hotkeys.applyBinding`.
+Roblox `InputBinding` instance or compatible table accepted by `Hotkeys.FromBinding`, `Hotkeys.FormatBinding`, and
+`Hotkeys.ApplyBinding`.
 ]]
 export type InputBindingLike = InputBinding | {
 	KeyCode: any,
@@ -375,7 +375,7 @@ function Hotkeys.Label(ComboLocal: string | Combo): string
 end
 
 --[[
-Formats a `Combo` into its canonical string form (`"Mod+Shift+K"`, `"ButtonL1+ButtonA"`) suitable for `Hotkeys.parse`
+Formats a `Combo` into its canonical string form (`"Mod+Shift+K"`, `"ButtonL1+ButtonA"`) suitable for `Hotkeys.Parse`
 and deduplication keys.
 ]]
 function Hotkeys.Format(ComboLocal: Combo): string
@@ -537,7 +537,12 @@ function Hotkeys.ApplyBinding(BindingLocal: InputBindingLike?, ComboLocal: (stri
 		return false
 	end
 	const KeyCodeLocal = LookupKeyCode(KeyCodes, ParsedLocal.Key)
-	if KeyCodeLocal == nil or KeyCodeLocal == UnknownKey or KeyCodeLocal.Name == "Unknown" or KeyCodeLocal.Name == "None" then
+	if
+		KeyCodeLocal == nil
+		or KeyCodeLocal == UnknownKey
+		or KeyCodeLocal.Name == "Unknown"
+		or KeyCodeLocal.Name == "None"
+	then
 		return false
 	end
 	const ModifierNames: { string } = {}
@@ -637,7 +642,10 @@ const function ModifiersOfInput(InputLocal: any): (boolean, boolean, boolean, bo
 	const IsModDown: any = if InputLocal ~= nil then InputLocal.IsModifierKeyDown else nil
 	if type(IsModDown) == "function" then
 		const Check = IsModDown :: (any, any) -> boolean
-		return Check(InputLocal, MOD_CTRL), Check(InputLocal, MOD_SHIFT), Check(InputLocal, MOD_ALT), Check(InputLocal, MOD_META)
+		return Check(InputLocal, MOD_CTRL),
+			Check(InputLocal, MOD_SHIFT),
+			Check(InputLocal, MOD_ALT),
+			Check(InputLocal, MOD_META)
 	end
 	return false, false, false, false
 end
@@ -751,7 +759,10 @@ const function SelectBest(
 		const Combos = RecordLocal.Combos
 		for Ci = 1, #Combos do
 			const ComboLocal = Combos[Ci]
-			if ComboLocal.Key ~= KeyName or (#ComboLocal.Held > 0 and not HeldDownMatches(ComboLocal, InputLocal, Source, GamepadLocal)) then
+			if
+				ComboLocal.Key ~= KeyName
+				or (#ComboLocal.Held > 0 and not HeldDownMatches(ComboLocal, InputLocal, Source, GamepadLocal))
+			then
 				continue
 			end
 			if GamepadLocal then
@@ -816,7 +827,8 @@ const function Dispatch(InputLocal: any, Processed: boolean, Source: PluginGui?)
 	end
 	local Best: Record?
 	if UsingScratch then
-		const Succeeded, Result = pcall(SelectBest, Snapshot, BucketLen, KeyName, GamepadLocal, Own, InputLocal, Processed, Source)
+		const Succeeded, Result =
+			pcall(SelectBest, Snapshot, BucketLen, KeyName, GamepadLocal, Own, InputLocal, Processed, Source)
 		table.clear(DispatchScratch)
 		DispatchScratchBusy = false
 		if not Succeeded then
@@ -925,7 +937,7 @@ end
 
 --[[
 Binds one or more combo strings to `callback`, returning a `Binding` handle (also cleaned up with the caller's scope or
-when `options.target` is destroyed). Among active bindings whose `when` holds, the highest `priority` (then newest)
+when `options.Target` is destroyed). Among active bindings whose `when` holds, the highest `priority` (then newest)
 wins.
 ]]
 function Hotkeys.Bind(ComboLocal: string | { string }, Callback: (input: any?) -> (), OptionsLocal: Options?): Binding
@@ -1084,14 +1096,14 @@ function Hotkeys.Suspend(): () -> ()
 end
 
 --[[
-Returns `true` while one or more `Hotkeys.suspend()` leases are active.
+Returns `true` while one or more `Hotkeys.Suspend()` leases are active.
 ]]
 function Hotkeys.Suspended(): boolean
 	return Suspended > 0
 end
 
 --[[
-Returns described bindings deduplicated by canonical `Hotkeys.format` combo, sorted by `group`, `label`, and `combo`.
+Returns described bindings deduplicated by canonical `Hotkeys.Format` combo, sorted by `group`, `label`, and `combo`.
 ]]
 function Hotkeys.List(): { Entry }
 	const ByCombo: { [string]: Record } = {}
@@ -1102,7 +1114,11 @@ function Hotkeys.List(): { Entry }
 				const Key = Hotkeys.Format(ComboLocal)
 				const Current = ByCombo[Key]
 				const Better = Current == nil
-					or (if Holds(RecordLocal) ~= Holds(Current) then Holds(RecordLocal) else Outranks(RecordLocal, Current))
+					or (
+						if Holds(RecordLocal) ~= Holds(Current)
+							then Holds(RecordLocal)
+							else Outranks(RecordLocal, Current)
+					)
 				if Better then
 					ByCombo[Key] = RecordLocal
 					Combos[Key] = ComboLocal
@@ -1153,7 +1169,7 @@ function Hotkeys.Matches(ComboLocal: string | Combo, InputLocal: unknown): boole
 end
 
 --[[
-Returns `true` while a `TextBox` or `TextChatService` chat input bar has keyboard focus (delegates to `Input.isTyping()`).
+Returns `true` while a `TextBox` or `TextChatService` chat input bar has keyboard focus (delegates to `Input.IsTyping()`).
 ]]
 function Hotkeys.Typing(): boolean
 	return Input.IsTyping()

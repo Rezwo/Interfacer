@@ -24,11 +24,11 @@ if IS_ROBLOX then
 	Flicker = require(ReplicatedStorage.sert:WaitForChild("roblox"):WaitForChild("Flicker")) :: any
 else
 	sert = require("@sert") :: any
-	const fluxCompat = require("@flux/Compat") :: any
+	const fluxCompat = require("@interfacer/Compat") :: any
 	const env = sert.env.new()
 	env:bindCompat(fluxCompat)
 	fluxCompat.TypeOf = fluxCompat.typeof
-	Interfacer = require("@flux") :: any
+	Interfacer = require("@interfacer") :: any
 	Interfacer.Clock.Manual(true)
 	Compat = Interfacer.Compat
 	InterfacerPrimitives = require("../../../../src/Primitives") :: any

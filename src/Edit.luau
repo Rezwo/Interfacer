@@ -133,7 +133,11 @@ Zero-argument parent `Interfacer.Find` selector (`Find.Parent() { ... }`).
 ]]
 export type ParentSelector = () -> ({ read [string | number]: any }) -> Selection
 
-const function ResolveFind(Applied: { any }, TargetInstance: Instance, Apply: (Instance, Type.Map<any>, ...any) -> ...any)
+const function ResolveFind(
+	Applied: { any },
+	TargetInstance: Instance,
+	Apply: (Instance, Type.Map<any>, ...any) -> ...any
+)
 	const Q, Res, PropsLocal = Applied[4], Applied[2](TargetInstance, Applied[4]), Applied[3]
 	const Kind, Who = KindOf(Res), if Q == nil then "a Find selector" else `query "{Q}"`
 	if Kind == "Instance" then
@@ -512,7 +516,12 @@ const function StripTag(TargetInstance: Instance, TagLocal: string)
 		Isolate(RawRemoveTag, TargetInstance, TagLocal)
 	end
 end
-const function DropClaim(TargetInstance: Instance, TagLocal: string, Expected: ((Instance, boolean) -> ())?, Strip: boolean)
+const function DropClaim(
+	TargetInstance: Instance,
+	TagLocal: string,
+	Expected: ((Instance, boolean) -> ())?,
+	Strip: boolean
+)
 	const Claims = NamedTagClaims[TargetInstance]
 	const Rel = Claims and Claims[TagLocal]
 	if Rel and (Expected == nil or Rel == Expected) then
@@ -547,7 +556,13 @@ const function HoldStaticTag(TargetInstance: Instance, TagLocal: string, Clean: 
 		end
 	end
 end
-const function BindNamedTag(TargetInstance: Instance, TagLocal: string, Val: any, Clean: { any }, SeenTags: { [string]: boolean }?)
+const function BindNamedTag(
+	TargetInstance: Instance,
+	TagLocal: string,
+	Val: any,
+	Clean: { any },
+	SeenTags: { [string]: boolean }?
+)
 	if SeenTags then
 		if SeenTags[TagLocal] then
 			return
@@ -762,10 +777,18 @@ const function Attribute(ALocal: any, BLocal: any): any
 			error("Interfacer.Attribute attribute name cannot be empty", 2)
 		end
 		return table.freeze({ DIRECTIVE_SYMBOL, DIR_ATTR, ALocal, BLocal })
-	elseif type(ALocal) == "table" and not IsNode(ALocal) and not IsModel(ALocal) and rawget(ALocal, 1) ~= DIRECTIVE_SYMBOL then
+	elseif
+		type(ALocal) == "table"
+		and not IsNode(ALocal)
+		and not IsModel(ALocal)
+		and rawget(ALocal, 1) ~= DIRECTIVE_SYMBOL
+	then
 		return table.freeze({ DIRECTIVE_SYMBOL, DIR_ATTR_MAP, ALocal })
 	end
-	error(`Interfacer.Attribute expects (name, value), an attribute map, or (instance, name), got {CompatTypeof(ALocal)}`, 2)
+	error(
+		`Interfacer.Attribute expects (name, value), an attribute map, or (instance, name), got {CompatTypeof(ALocal)}`,
+		2
+	)
 end
 
 const function TagLocal(ALocal: any, ...: any): any
@@ -783,10 +806,17 @@ const function TagLocal(ALocal: any, ...: any): any
 			'Interfacer.Tag does not accept Interfacer.Model; use Interfacer.Tag("TagName", Interfacer.Model(node)) or Interfacer.Tag({ TagName = Interfacer.Model(node) })',
 			2
 		)
-	elseif IsNode(ALocal) or type(ALocal) == "function" or (type(ALocal) == "table" and rawget(ALocal, 1) ~= DIRECTIVE_SYMBOL) then
+	elseif
+		IsNode(ALocal)
+		or type(ALocal) == "function"
+		or (type(ALocal) == "table" and rawget(ALocal, 1) ~= DIRECTIVE_SYMBOL)
+	then
 		return table.freeze({ DIRECTIVE_SYMBOL, DIR_TAG, ALocal })
 	end
-	error(`Interfacer.Tag expects a tag name, (name, value), tag spec, or (instance, tag), got {CompatTypeof(ALocal)}`, 2)
+	error(
+		`Interfacer.Tag expects a tag name, (name, value), tag spec, or (instance, tag), got {CompatTypeof(ALocal)}`,
+		2
+	)
 end
 
 const function MakeChanged(IsAttr: boolean, IsTag: boolean, Label: string, Level: number): (any, any) -> any
@@ -803,7 +833,12 @@ const function MakeChanged(IsAttr: boolean, IsTag: boolean, Label: string, Level
 				error(`{Label}("{ALocal}") expects a listener function, got {CompatTypeof(BLocal)}`, Level)
 			end
 			return table.freeze({ DIRECTIVE_SYMBOL, DIR_CHANGED, ALocal, IsAttr, IsTag, BLocal })
-		elseif type(ALocal) == "table" and not IsNode(ALocal) and not IsModel(ALocal) and rawget(ALocal, 1) ~= DIRECTIVE_SYMBOL then
+		elseif
+			type(ALocal) == "table"
+			and not IsNode(ALocal)
+			and not IsModel(ALocal)
+			and rawget(ALocal, 1) ~= DIRECTIVE_SYMBOL
+		then
 			return table.freeze({ DIRECTIVE_SYMBOL, DIR_CHANGED_MAP, IsAttr, IsTag, ALocal })
 		end
 		error(`{Label} expects (name, listener) or a listener map, got {CompatTypeof(ALocal)}`, Level)
@@ -979,7 +1014,9 @@ const function ConnectChanged(
 		error(`{Lbl} is an event, not a property: connect \`{NameLocal}\` as a top-level key`, 0)
 	end
 	const Bound = BindContext(Val)
-	Clean[#Clean + 1] = if IsTag then OnTagChanged(TargetInstance, NameLocal, Bound) else OnChanged(TargetInstance, NameLocal, IsAttr, Bound)
+	Clean[#Clean + 1] = if IsTag
+		then OnTagChanged(TargetInstance, NameLocal, Bound)
+		else OnChanged(TargetInstance, NameLocal, IsAttr, Bound)
 end
 const function IsSignalKey(TargetInstance: Instance, RawInst: any, Property: string, State: EditState): boolean
 	if IS_ROBLOX then
@@ -1179,7 +1216,8 @@ const function ApplyChildren(TargetInstance: Instance, Plan: EditPlan?, State: E
 			elseif type(ChildLocal) == "function" then
 				State.Actions = Push(State.Actions, ChildLocal)
 			elseif IsNode(ChildLocal) then
-				Clean[#Clean + 1] = Bind.Children(ChildLocal, TargetInstance, if OrderBase ~= nil then OrderBase + KeyLocal else nil)
+				Clean[#Clean + 1] =
+					Bind.Children(ChildLocal, TargetInstance, if OrderBase ~= nil then OrderBase + KeyLocal else nil)
 			elseif Bind.IsPortal(ChildLocal) then
 				Clean[#Clean + 1] = Bind.MountPortal(ChildLocal)
 			elseif rawget(ChildLocal, 1) == FIND_SYMBOL then
@@ -1316,7 +1354,15 @@ const function RunProtectedEdit(
 	const Clean, PrevPool = FreeClean or {}, StateInUse
 	FreeClean = nil
 	const GNode, GOwner, GSet, GCtx, GEval, GChildren = Snapshot()
-	const Succeeded, Failure = (pcall :: (...any) -> (boolean, any))(RunEdit, TargetInstance, PropsLocal, Clean, DefaultsLocal, IsNew, Cls)
+	const Succeeded, Failure = (pcall :: (...any) -> (boolean, any))(
+		RunEdit,
+		TargetInstance,
+		PropsLocal,
+		Clean,
+		DefaultsLocal,
+		IsNew,
+		Cls
+	)
 	if not Succeeded then
 		if not PrevPool then
 			table.clear(PooledState)
@@ -1334,7 +1380,11 @@ const function RunProtectedEdit(
 	end
 	return TargetInstance
 end
-function EditInstance(InstanceLocal: Instance, PropertiesLocal: Type.Map<any>, DefaultsLocal: { [string]: unknown }?): Instance
+function EditInstance(
+	InstanceLocal: Instance,
+	PropertiesLocal: Type.Map<any>,
+	DefaultsLocal: { [string]: unknown }?
+): Instance
 	Compat.RequireRoblox("Interfacer.Edit")
 	return RunProtectedEdit(InstanceLocal, PropertiesLocal, DefaultsLocal, false, nil)
 end
@@ -1477,7 +1527,7 @@ return table.freeze({
 	Tag = TagLocal :: TagFn,
 	--[[
 	Connects `GetPropertyChangedSignal` listeners inside a `Interfacer.New` or `Interfacer.Edit` table (`Interfacer.Changed(prop, fn)` or
-	`Interfacer.Changed({ Prop = fn })`). Use `Interfacer.Changed.attr` for attribute changes and `Interfacer.Changed.tag` for tag
+	`Interfacer.Changed({ Prop = fn })`). Use `Interfacer.Changed.Attr` for attribute changes and `Interfacer.Changed.Tag` for tag
 	changes.
 	]]
 	Changed = ChangedLocal,

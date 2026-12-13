@@ -227,7 +227,10 @@ function Clean(Object: any)
 		end
 	elseif Kind == "Instance" then
 		const Succeeded, Failure: any = (xpcall :: (...any) -> (boolean, any))(RawDestroy, Compat.Traceback, Object)
-		if not Succeeded and not (IS_ROBLOX and type(Failure) == "string" and string.find(Failure, "is locked", 1, true) ~= nil) then
+		if
+			not Succeeded
+			and not (IS_ROBLOX and type(Failure) == "string" and string.find(Failure, "is locked", 1, true) ~= nil)
+		then
 			Compat.Warn(`[Interfacer] cleanup error:\n{Failure}`)
 		end
 	elseif Kind == "RBXScriptConnection" then

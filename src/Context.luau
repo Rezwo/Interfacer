@@ -5,7 +5,7 @@ Dynamic-scoped context propagation (`context`, `bindContext`) shared with `Graph
 
 ```luau
 const Theme = Interfacer.Context("dark")
-Theme:provide("light", function()
+Theme:Provide("light", function()
 	return App {}
 end)
 ```
@@ -51,7 +51,11 @@ end
 const function RunInContext(NextCtx: ContextFrame?, Callback: (...any) -> ...any, ...: any): ...any
 	const PrevCtx = CurCtx
 	CurCtx = NextCtx
-	return FinishContext(PrevCtx, if OnEnter ~= nil then OnEnter(NextCtx) else nil, xpcall(Callback, Compat.Traceback, ...))
+	return FinishContext(
+		PrevCtx,
+		if OnEnter ~= nil then OnEnter(NextCtx) else nil,
+		xpcall(Callback, Compat.Traceback, ...)
+	)
 end
 
 --[[
@@ -92,7 +96,7 @@ component tree without prop drilling.
 
 ```luau
 const Theme = Interfacer.Context("dark")
-Theme:provide("light", function()
+Theme:Provide("light", function()
 	return App {}
 end)
 ```

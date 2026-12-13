@@ -15,7 +15,7 @@ const Testing = require("./Testing")
 const Enum = Interfacer.Compat.Enum
 
 --[[
-Engine services `press` and `selected` listen to; specs inject stand-ins via `Testing.seam("Interact")`.
+Engine services `press` and `selected` listen to; specs inject stand-ins via `Testing.Seam("Interact")`.
 ]]
 export type Services = {
 	--[[
@@ -29,7 +29,7 @@ export type Services = {
 }
 
 --[[
-Configuration passed to `Interact.hover`.
+Configuration passed to `Interact.Hover`.
 ]]
 export type HoverOptions = {
 	--[[
@@ -40,7 +40,7 @@ export type HoverOptions = {
 }
 
 --[[
-Service container passed to `Interact.hover` (or mocked in specs), where `events` supplies an object's own pointer
+Service container passed to `Interact.Hover` (or mocked in specs), where `events` supplies an object's own pointer
 signals.
 ]]
 export type HoverServices = {
@@ -991,7 +991,8 @@ const function RegistryFor(Env: any): Registry
 		return { OnSelectedChanged }
 	end
 
-	const TrackerLocal: any = { EnvRef = EnvRef, IsDefault = IsDefault, Inside = {}, World3d = {}, Touched = {}, Count = 0 }
+	const TrackerLocal: any =
+		{ EnvRef = EnvRef, IsDefault = IsDefault, Inside = {}, World3d = {}, Touched = {}, Count = 0 }
 	TrackerLocal.Open = function(): { CleanFn }
 		return ConnectTracker(TrackerLocal)
 	end
@@ -1067,7 +1068,8 @@ const function Enter(TrackerLocal: Tracker, EntryLocal: Entry, XLocal: number?, 
 		end
 		const Collector = Entry3DCollector(EntryLocal)
 		if
-			Is3DVisible(EntryLocal.Object, Collector) and not (MenuOpen(TrackerLocal.EnvRef.Env) and EntryPluginGui(EntryLocal) == nil)
+			Is3DVisible(EntryLocal.Object, Collector)
+			and not (MenuOpen(TrackerLocal.EnvRef.Env) and EntryPluginGui(EntryLocal) == nil)
 		then
 			Enter3D(TrackerLocal, EntryLocal)
 		elseif EntryLocal.InWorld3d then
@@ -1409,7 +1411,7 @@ end
 
 --[[
 Returns a caller-owned read-only boolean node that is `true` while a pointer or touch contact is over `object` and
-uncovered (`options.within` ignores descendant blockers inside `object`).
+uncovered (`options.Within` ignores descendant blockers inside `object`).
 ]]
 const function Hover(Object: GuiObject, Options: HoverOptions?): Interfacer.Node<boolean>
 	return _hoverWith(Object, HoverOverride or EngineServices(), Options)
@@ -1562,7 +1564,10 @@ const function _pressWith(Object: GuiObject, Env: Services?): Interfacer.Node<bo
 		if Kind == MOUSE_BUTTON1 or Kind == TOUCH then
 			const PositionLocal = InputLocal.Position
 			const Blocked = MenuOpen(Env) and PressPluginGui() == nil
-			if not Blocked and not IsClaimedOnRoot(PressHitRoot(), PositionLocal.X, PositionLocal.Y, Object, InputLocal, false) then
+			if
+				not Blocked
+				and not IsClaimedOnRoot(PressHitRoot(), PositionLocal.X, PositionLocal.Y, Object, InputLocal, false)
+			then
 				Hold(InputLocal)
 			end
 		end

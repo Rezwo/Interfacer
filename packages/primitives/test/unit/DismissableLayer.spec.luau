@@ -271,7 +271,7 @@ test("dismissable layer · catcher sits strictly above ZIndex=1 siblings and res
 		signalBehavior = "Immediate",
 		datatypes = Compat,
 	})
-	const fluxCompat = require("@flux/Compat") :: any
+	const fluxCompat = require("@interfacer/Compat") :: any
 	const prevInst = fluxCompat.Instance
 	fluxCompat.Instance = simEnv.Instance
 

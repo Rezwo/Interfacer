@@ -14,7 +14,7 @@ end)
 
 -- Server
 round("Fighting") -- every client
-coins:of(player)(250) -- only that player
+coins:Of(player)(250) -- only that player
 
 -- Client
 Interfacer.New "TextLabel" {
@@ -58,7 +58,7 @@ export type SyncSignal<T = unknown> = Graph.State<T> & {
 	Clear: (self: unknown, player: Player) -> (),
 	--[[
 	Sets the server-side validator that permits client writes (`nil` makes the signal server-only). Accepted writes
-	target `self:of(player)` by default (`"player"`); pass `"global"` to broadcast accepted client writes to all
+	target `self:Of(player)` by default (`"player"`); pass `"global"` to broadcast accepted client writes to all
 	clients.
 	]]
 	Validate: (self: unknown, fn: Validator<T>?, scope: SyncWriteScope?) -> SyncSignal<T>,
@@ -69,8 +69,8 @@ export type SyncSignal<T = unknown> = Graph.State<T> & {
 }
 --[[
 Public namespace type of `Interfacer.Sync`. Call `Interfacer.Sync(key, initial?, validate?, scope?)` to declare or retrieve a
-synced signal, `Interfacer.Sync.get(key)` for read-only lookup without creating a signal, read `Interfacer.Sync.ready` for initial
-client sync completion, or call `Interfacer.Sync.flush()` to send queued updates immediately.
+synced signal, `Interfacer.Sync.Get(key)` for read-only lookup without creating a signal, read `Interfacer.Sync.Ready` for initial
+client sync completion, or call `Interfacer.Sync.Flush()` to send queued updates immediately.
 ]]
 export type SyncNamespace = setmetatable<
 	{
@@ -239,7 +239,11 @@ const function SetSynced(self: Synced, Value: any, Force: boolean?): any
 	RawSet(self, Value, Force)
 	if Owner ~= nil then
 		const SyncLocal = Owner._sync
-		if SyncLocal.IsServer and SyncLocal.Validating == Owner and (PlayerLocal == nil or PlayerLocal == SyncLocal.ValidatingPlayer) then
+		if
+			SyncLocal.IsServer
+			and SyncLocal.Validating == Owner
+			and (PlayerLocal == nil or PlayerLocal == SyncLocal.ValidatingPlayer)
+		then
 			SyncLocal.Wrote = true
 		end
 		Owner._touched = if PlayerLocal == nil then true else Owner._touched
@@ -283,7 +287,8 @@ function SyncMT.Of(self: Synced, PlayerLocal: any): any
 		end
 	end
 	const NodeLocal: Synced, Map = NewSignal(NodeValue(self), PlayerMT), Own or {}
-	NodeLocal._owner, NodeLocal._player, self._own, Map[PlayerLocal], self._ownCount = self, PlayerLocal, Map, NodeLocal, self._ownCount + 1
+	NodeLocal._owner, NodeLocal._player, self._own, Map[PlayerLocal], self._ownCount =
+		self, PlayerLocal, Map, NodeLocal, self._ownCount + 1
 	if SyncLocal.GlobalDirty[self] then
 		MarkPlayer(SyncLocal, self, PlayerLocal, "PlayerDirty")
 	end
@@ -336,7 +341,13 @@ const function CreateEntry(SyncLocal: Sync, Key: string, Initial: any): Synced
 	end
 	return Entry
 end
-const function SignalLocal(SyncLocal: Sync, Key: string, Initial: any, Validate: Validator<any>?, Scope: SyncWriteScope?): Synced
+const function SignalLocal(
+	SyncLocal: Sync,
+	Key: string,
+	Initial: any,
+	Validate: Validator<any>?,
+	Scope: SyncWriteScope?
+): Synced
 	if type(Key) ~= "string" then
 		error(`Interfacer.Sync: the key must be a string, got {typeof(Key)}`, 3)
 	elseif IsReservedKey(Key) then
@@ -363,7 +374,12 @@ const function SignalLocal(SyncLocal: Sync, Key: string, Initial: any, Validate:
 end
 @native
 const function ApplyRemote(SyncLocal: Sync, Entry: Synced?, Value: any)
-	if Entry ~= nil and not SyncLocal.OutDirty[Entry] and not SyncLocal.PendingLink[Entry] and Entry._lastSent <= SyncLocal.Acked then
+	if
+		Entry ~= nil
+		and not SyncLocal.OutDirty[Entry]
+		and not SyncLocal.PendingLink[Entry]
+		and Entry._lastSent <= SyncLocal.Acked
+	then
 		Entry._touched = true
 		RawSet(Entry, Value)
 	end
@@ -506,7 +522,8 @@ const function Receive(SyncLocal: Sync, ...: any)
 		if Received == nil or not IsPlayerActive(SyncLocal, PlayerLocal) then
 			return
 		end
-		SyncLocal.Received[PlayerLocal], SyncLocal.AckDirty[PlayerLocal], SyncLocal.DirtyPlayers[PlayerLocal] = Received + 1, true, true
+		SyncLocal.Received[PlayerLocal], SyncLocal.AckDirty[PlayerLocal], SyncLocal.DirtyPlayers[PlayerLocal] =
+			Received + 1, true, true
 		MarkDirty(SyncLocal)
 		const LastArg = math.min(Count, 1 + MAX_BATCH_PAIRS * 2)
 		const SeenIndex: { [string]: number }, Entries: { Synced }, Values: { any } = {}, {}, {}
@@ -550,11 +567,22 @@ const function Receive(SyncLocal: Sync, ...: any)
 	end
 	const Arguments = { ... }
 	for Index = Start, Count, 2 do
-		ApplyRemote(SyncLocal, if type(Arguments[Index]) == "string" then ById[Arguments[Index]] else nil, Arguments[Index + 1])
+		ApplyRemote(
+			SyncLocal,
+			if type(Arguments[Index]) == "string" then ById[Arguments[Index]] else nil,
+			Arguments[Index + 1]
+		)
 	end
 end
 @native
-const function FireClientChunked(Remote: any, PlayerLocal: any, Buf: { any }, Count: number, Ack: number?, MaxPairs: number)
+const function FireClientChunked(
+	Remote: any,
+	PlayerLocal: any,
+	Buf: { any },
+	Count: number,
+	Ack: number?,
+	MaxPairs: number
+)
 	const ChunkSpan = MaxPairs * 2
 	if Ack ~= nil then
 		if Count <= 1 + ChunkSpan then
@@ -588,7 +616,8 @@ const function FireAllChunked(Remote: any, Buf: { any }, Count: number, MaxPairs
 end
 @native
 const function FlushPlayer(SyncLocal: Sync, PlayerLocal: any, Ack: number, Sn: number, Reliable: any, Unreliable: any)
-	const Dirty, Rollback, AckDirty = SyncLocal.PlayerDirty[PlayerLocal], SyncLocal.RollbackDirty[PlayerLocal], SyncLocal.AckDirty
+	const Dirty, Rollback, AckDirty =
+		SyncLocal.PlayerDirty[PlayerLocal], SyncLocal.RollbackDirty[PlayerLocal], SyncLocal.AckDirty
 	const HasDirty, HasRollback = Dirty ~= nil and next(Dirty) ~= nil, Rollback ~= nil and next(Rollback) ~= nil
 	if Sn == 0 and not HasDirty and not HasRollback and not AckDirty[PlayerLocal] then
 		return
@@ -750,7 +779,8 @@ const function FlushClient(SyncLocal: Sync)
 		const Id = Entry._id
 		if Id then
 			Stamp = if Count == 0 then Stamp + 1 else Stamp
-			ReliableBuf[Count + 1], ReliableBuf[Count + 2], Count, Entry._lastSent = Id, NodeValue(Entry), Count + 2, Stamp
+			ReliableBuf[Count + 1], ReliableBuf[Count + 2], Count, Entry._lastSent =
+				Id, NodeValue(Entry), Count + 2, Stamp
 			if Count >= Limit then
 				SendClientChunk(SyncLocal, Stamp, Count)
 				Count = 0
@@ -897,7 +927,13 @@ const NamespaceMT = table.freeze({
 	__index = function(NamespaceValue: any, Key: any): any
 		return if Key == "Ready" then (rawget(NamespaceValue, "_sync") or GetDefault()).Ready else nil
 	end,
-	__call = function(NamespaceValue: any, Key: string, Initial: any, Validate: Validator<any>?, Scope: SyncWriteScope?): any
+	__call = function(
+		NamespaceValue: any,
+		Key: string,
+		Initial: any,
+		Validate: Validator<any>?,
+		Scope: SyncWriteScope?
+	): any
 		return SignalLocal(rawget(NamespaceValue, "_sync") or GetDefault(), Key, Initial, Validate, Scope)
 	end,
 	__newindex = function(_ns: any, Key: any)
@@ -927,15 +963,15 @@ const function MakeNamespace(SyncLocal: Sync?): any
 end
 --[[
 Replicated signal namespace exposed as `Interfacer.Sync`. Call `Interfacer.Sync(key, initial?, validate?, scope?)` to declare or
-retrieve a synced signal, `Interfacer.Sync.get(key)` for read-only lookup, `Interfacer.Sync.ready` (strictly read-only at runtime)
-for initial client sync completion, and `Interfacer.Sync.flush()` to send pending changes immediately.
+retrieve a synced signal, `Interfacer.Sync.Get(key)` for read-only lookup, `Interfacer.Sync.Ready` (strictly read-only at runtime)
+for initial client sync completion, and `Interfacer.Sync.Flush()` to send pending changes immediately.
 ]]
 const Sync: any = MakeNamespace(nil)
 return table.freeze({
 	--[[
 	Network-synchronized signals replicated from the server to clients once per frame. Call `Interfacer.Sync(key, initial?)` to
-	create or look up a synced signal, `Interfacer.Sync.get(key)` to look up without creating, `Interfacer.Sync.ready` to wait for
-	initial client sync completion, and `Interfacer.Sync.flush()` to send pending changes immediately.
+	create or look up a synced signal, `Interfacer.Sync.Get(key)` to look up without creating, `Interfacer.Sync.Ready` to wait for
+	initial client sync completion, and `Interfacer.Sync.Flush()` to send pending changes immediately.
 	]]
 	Sync = Sync :: SyncNamespace,
 	--- @ignore

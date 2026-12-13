@@ -5,7 +5,7 @@ Pointer drag tracking for floating elements inside a bounded layer, clamping pos
 snapping. Delegates low-level pointer following to `Pointer`.
 
 ```luau
-local drag = Drag.new({ size = panelSize, area = hostSize, position = Interfacer.Model(position), snap = 24 })
+local drag = Drag.New({ size = panelSize, area = hostSize, position = Interfacer.Model(position), snap = 24 })
 ```
 ]]
 
@@ -32,7 +32,7 @@ Options type re-exported from `Pointer.FollowOptions`.
 export type FollowOptions = Pointer.FollowOptions
 
 --[[
-Configuration options accepted by `Drag.new`.
+Configuration options accepted by `Drag.New`.
 ]]
 export type Options = {
 	Size: () -> Vector2,
@@ -50,7 +50,7 @@ export type Options = {
 }
 
 --[[
-Drag controller handle returned by `Drag.new`.
+Drag controller handle returned by `Drag.New`.
 ]]
 export type Drag = {
 	--[[
@@ -122,7 +122,9 @@ Creates a bounded `Drag` controller from `options`, attaching automatic cleanup 
 ]]
 function Drag.New(OptionsLocal: Options): Drag
 	const Snapping = if OptionsLocal.Snap == false then nil else (OptionsLocal.Snap or SNAP)
-	const OnPositionChange = if OptionsLocal.OnPositionChange then Interfacer.BindContext(OptionsLocal.OnPositionChange) else nil
+	const OnPositionChange = if OptionsLocal.OnPositionChange
+		then Interfacer.BindContext(OptionsLocal.OnPositionChange)
+		else nil
 	const OnDragStart = if OptionsLocal.OnDragStart then Interfacer.BindContext(OptionsLocal.OnDragStart) else nil
 	const OnDragEnd = if OptionsLocal.OnDragEnd then Interfacer.BindContext(OptionsLocal.OnDragEnd) else nil
 	const Control = Controllable.Value<<Vector2>>({
@@ -190,7 +192,8 @@ function Drag.New(OptionsLocal: Options): Drag
 
 	const function CandidateAt(PointerLocal: Vector2)
 		const Origin = if OptionsLocal.Origin then OptionsLocal.Origin() else Vector2.zero
-		const LocalPointer = Vector2.new((PointerLocal.X - Origin.X) / PointerScale, (PointerLocal.Y - Origin.Y) / PointerScale)
+		const LocalPointer =
+			Vector2.new((PointerLocal.X - Origin.X) / PointerScale, (PointerLocal.Y - Origin.Y) / PointerScale)
 		SnapCandidate:Set(if Snapping then EdgeOf(LocalPointer, Vector2.zero, OptionsLocal.Area(), Snapping) else nil)
 	end
 

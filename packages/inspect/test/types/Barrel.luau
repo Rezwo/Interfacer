@@ -32,7 +32,7 @@ const _okParse, _parsedVal = InterfacerInspect.ValueTypes.Parse("5", _vt)
 const _def: InterfacerInspect.Value = InterfacerInspect.ValueTypes.Default(_vt)
 const _eq: boolean = InterfacerInspect.ValueTypes.Equal(1, 1)
 const _look: CFrame? = InterfacerInspect.ValueTypes.CFrame.lookAt(Vector3.zero, Vector3.zAxis, Vector3.xAxis)
-const _finiteCf: boolean = InterfacerInspect.ValueTypes.CFrame.isFinite(CFrame.identity)
+const _finiteCf: boolean = InterfacerInspect.ValueTypes.CFrame.IsFinite(CFrame.identity)
 const _phys: PhysicalProperties = InterfacerInspect.ValueTypes.PhysicsStart(nil)
 
 -- ExplorerTypes.

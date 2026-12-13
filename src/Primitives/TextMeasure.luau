@@ -4,7 +4,7 @@
 Cached text measurement via `TextService:GetTextBoundsAsync` with character-width estimation before the async result lands.
 
 ```luau
-local width = TextMeasure.width("Ctrl+Shift+K", { font = font, size = 14 })
+local width = TextMeasure.Width("Ctrl+Shift+K", { font = font, size = 14 })
 ```
 ]]
 
@@ -29,7 +29,7 @@ export type Options = {
 }
 
 --[[
-Per-item text and optional measurement options accepted by `TextMeasure.maxWidth`.
+Per-item text and optional measurement options accepted by `TextMeasure.MaxWidth`.
 ]]
 export type Entry = {
 	-- Text string to measure.
@@ -99,7 +99,7 @@ const function KeyOf(TextLocal: string, OptionsLocal: Options?, TextSize: any): 
 end
 
 --[[
-Estimates `text` bounds synchronously from UTF-8 character count and `options.size` (wrapping at `options.width`) before
+Estimates `text` bounds synchronously from UTF-8 character count and `options.Size` (wrapping at `options.Width`) before
 engine measurement completes.
 ]]
 @native
@@ -213,7 +213,9 @@ end
 const function WarnMeasureFallback(Failure: any)
 	if IS_ROBLOX and not WarnedFallback then
 		WarnedFallback = true
-		warn(`[InterfacerPrimitives] TextService:GetTextBoundsAsync failed; falling back to TextMeasure.guess: {Failure}`)
+		warn(
+			`[InterfacerPrimitives] TextService:GetTextBoundsAsync failed; falling back to TextMeasure.guess: {Failure}`
+		)
 	end
 end
 
@@ -326,7 +328,7 @@ end
 
 --[[
 Returns the measured `Vector2` size of `text` via `TextService:GetTextBoundsAsync` and caches the result.
-Yields on the first cache miss for a key in Roblox; returns `TextMeasure.guess` headless or if `TextService` fails after retries.
+Yields on the first cache miss for a key in Roblox; returns `TextMeasure.Guess` headless or if `TextService` fails after retries.
 ]]
 function TextMeasure.Bounds(TextLocal: string, OptionsLocal: Options?): Vector2
 	const Key = KeyOf(TextLocal, OptionsLocal, Interfacer.Responsive.TextSize:Peek())
@@ -335,10 +337,13 @@ end
 
 --[[
 Creates a reactive `Interfacer.Node<Vector2>` holding the size of `text`, re-measuring whenever `text`, `options`, or
-`Interfacer.Responsive.textSize` changes. Starts with the cached size or `TextMeasure.guess`, and retains the prior measured
+`Interfacer.Responsive.TextSize` changes. Starts with the cached size or `TextMeasure.Guess`, and retains the prior measured
 size during subsequent re-measurements to avoid layout flicker on changing text.
 ]]
-function TextMeasure.Node(TextLocal: Interfacer.Reactive<string>, OptionsLocal: Interfacer.Reactive<Options>?): Interfacer.Node<Vector2>
+function TextMeasure.Node(
+	TextLocal: Interfacer.Reactive<string>,
+	OptionsLocal: Interfacer.Reactive<Options>?
+): Interfacer.Node<Vector2>
 	const Revision = Interfacer.Signal(0)
 	local Last: Vector2? = nil
 	local Evaluated = false
@@ -463,9 +468,12 @@ function TextMeasure.Node(TextLocal: Interfacer.Reactive<string>, OptionsLocal: 
 end
 
 --[[
-Creates a reactive `Interfacer.Node<number>` tracking only the measured pixel width (`X`) of `text`; see `TextMeasure.node`.
+Creates a reactive `Interfacer.Node<number>` tracking only the measured pixel width (`X`) of `text`; see `TextMeasure.Node`.
 ]]
-function TextMeasure.Width(TextLocal: Interfacer.Reactive<string>, OptionsLocal: Interfacer.Reactive<Options>?): Interfacer.Node<number>
+function TextMeasure.Width(
+	TextLocal: Interfacer.Reactive<string>,
+	OptionsLocal: Interfacer.Reactive<Options>?
+): Interfacer.Node<number>
 	const Bounds = TextMeasure.Node(TextLocal, OptionsLocal)
 	const WidthLocal = Interfacer.Computed(function(): number
 		return Bounds:Get().X

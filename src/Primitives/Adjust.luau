@@ -4,7 +4,7 @@
 Pointer drag and keyboard/gamepad step input for value controls such as sliders, color boards, and dials.
 
 ```luau
-Adjust.drag({ targets = { track, thumb }, area = track, onMove = function(position) set(valueAt(position)) end })
+Adjust.Drag({ targets = { track, thumb }, area = track, onMove = function(position) set(valueAt(position)) end })
 ```
 ]]
 
@@ -18,7 +18,7 @@ const Enum = Interfacer.Compat.Enum
 const Vector2 = Interfacer.Compat.Vector2
 
 --[[
-Configuration options accepted by `Adjust.drag`.
+Configuration options accepted by `Adjust.Drag`.
 ]]
 export type DragOptions = {
 	Targets: { GuiObject },
@@ -34,7 +34,7 @@ export type DragOptions = {
 }
 
 --[[
-Configuration options accepted by `Adjust.keys`.
+Configuration options accepted by `Adjust.Keys`.
 ]]
 export type KeyOptions = {
 	Disabled: Interfacer.Reactive<boolean>?,
@@ -48,7 +48,7 @@ const REPEAT_INTERVAL = 0.08
 const Adjust = {}
 
 --[[
-Starts pointer drag tracking across `options.targets` against `options.area` and returns `(dragging, destroy)`.
+Starts pointer drag tracking across `options.Targets` against `options.Area` and returns `(dragging, destroy)`.
 ]]
 function Adjust.Drag(Options: DragOptions): (Interfacer.Node<boolean>, () -> ())
 	const Dragging = Interfacer.Signal(false)
@@ -116,7 +116,12 @@ function Adjust.Drag(Options: DragOptions): (Interfacer.Node<boolean>, () -> ())
 	end)
 
 	const function OnInputBegan(InputLocal: InputObject)
-		if Destroyed or StopFollow ~= nil or not Pointer.IsPrimary(InputLocal) or Interfacer.Read(Options.Disabled) == true then
+		if
+			Destroyed
+			or StopFollow ~= nil
+			or not Pointer.IsPrimary(InputLocal)
+			or Interfacer.Read(Options.Disabled) == true
+		then
 			return
 		end
 		const PositionLocal = Vector2.new(InputLocal.Position.X, InputLocal.Position.Y)
@@ -237,34 +242,36 @@ function Adjust.Keys(
 			RunStep(XLocal, YLocal)
 		end))
 		if IS_ROBLOX then
-			Interfacer.Cleanup(game:GetService("UserInputService").InputChanged:Connect(function(InputLocal: InputObject)
-				if InputLocal.KeyCode ~= Enum.KeyCode.Thumbstick1 then
-					return
-				end
-				if Destroyed or Interfacer.Read(Disabled) == true then
-					TiltX, TiltY = 0, 0
+			Interfacer.Cleanup(
+				game:GetService("UserInputService").InputChanged:Connect(function(InputLocal: InputObject)
+					if InputLocal.KeyCode ~= Enum.KeyCode.Thumbstick1 then
+						return
+					end
+					if Destroyed or Interfacer.Read(Disabled) == true then
+						TiltX, TiltY = 0, 0
+						StepSlot.Cancel()
+						return
+					end
+					const XLocal, YLocal = Tilt(InputLocal.Position.X), Tilt(InputLocal.Position.Y)
+					if XLocal == TiltX and YLocal == TiltY then
+						return
+					end
+					TiltX, TiltY = XLocal, YLocal
 					StepSlot.Cancel()
-					return
-				end
-				const XLocal, YLocal = Tilt(InputLocal.Position.X), Tilt(InputLocal.Position.Y)
-				if XLocal == TiltX and YLocal == TiltY then
-					return
-				end
-				TiltX, TiltY = XLocal, YLocal
-				StepSlot.Cancel()
-				if XLocal == 0 and YLocal == 0 then
-					return
-				end
-				RunStep(XLocal, YLocal)
-				const function TickRepeat()
-					if Destroyed or TiltX ~= XLocal or TiltY ~= YLocal or Interfacer.Read(Disabled) == true then
+					if XLocal == 0 and YLocal == 0 then
 						return
 					end
 					RunStep(XLocal, YLocal)
-					StepSlot.Delay(REPEAT_INTERVAL, TickRepeat)
-				end
-				StepSlot.Delay(REPEAT_DELAY, TickRepeat)
-			end))
+					const function TickRepeat()
+						if Destroyed or TiltX ~= XLocal or TiltY ~= YLocal or Interfacer.Read(Disabled) == true then
+							return
+						end
+						RunStep(XLocal, YLocal)
+						StepSlot.Delay(REPEAT_INTERVAL, TickRepeat)
+					end
+					StepSlot.Delay(REPEAT_DELAY, TickRepeat)
+				end)
+			)
 		end
 	end)
 

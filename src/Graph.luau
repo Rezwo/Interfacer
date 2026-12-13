@@ -53,24 +53,24 @@ const RERUN_LIMIT, GUARD_PASSES, DIVERGED, DISPOSED_NSRC = 100, 32, 2, 2 ^ 30
 const OWNER_TOKEN: any, SAME_VALUE: any, OUTER_ACTIVE: any, ACTIVATING: any, TOMB: any = {}, {}, {}, {}, {}
 const CYCLE_ERR = "Interfacer detected a circular dependency between computeds"
 
-local Epoch, NFailed, HeapMin, LiveMax, HeapMax = 1, 0, INF, LIVE_MAX_IDLE, 0
+local Epoch, FailedCount, HeapMin, LiveMax, HeapMax = 1, 0, INF, LIVE_MAX_IDLE, 0
 const Failed: { [any]: any } = setmetatable({}, { __mode = "k" })
 const Heap: { any } = table.create(4096, false)
-local Queue: { any }, QueueHead, QueueTail, QueueCap, Flushing = {}, 1, 0, 0, false
+local Queue: { any }, QueueHead, QueueTail, QueueCapacity, Flushing = {}, 1, 0, 0, false
 local WakeHook: (() -> ())? = nil
-local Passes, Counted, AnyReruns, CompRunActive = 0, 0, false, false
-const Reruns: { [any]: number }, Cycles: { [any]: number }, CompRuns: { [any]: number } = {}, {}, {}
+local Passes, Counted, AnyReruns, ComputedRunActive = 0, 0, false, false
+const Reruns: { [any]: number }, Cycles: { [any]: number }, ComputedRuns: { [any]: number } = {}, {}, {}
 
-local CurNode: any, CurIdx, CurNew: any, CurRun, RunId = nil, 0, nil, -1, 0
-local CurOwner: any, CurChildren: any, OwnerSet, EvalNode: any = nil, nil, false, nil
+local TrackingNode: any, TrackingIndex, NewDependencies: any, TrackingRun, RunId = nil, 0, nil, -1, 0
+local ActiveOwner: any, ActiveChildren: any, OwnerSet, EvaluatingNode: any = nil, nil, false, nil
 local RunningEffect: any, NoEffect: any, SelfWritten: any = nil, nil, nil
 const ActiveEffects: { [any]: RunningFrame }, OuterSlot: RunningFrame = {}, { 0, nil, -1, true, false, -1 }
-local NestedRunning, EffEpoch, OuterEpoch, PullSelfNode: any, LivePull = 0, -1, -1, nil, false
+local NestedRunning, EffectEpoch, OuterEpoch, PullSelfNode: any, LivePull = 0, -1, -1, nil, false
 local PendingPrunes: { () -> () }? = nil
 local LiveHooks, LiveDestroys, LiveSigEquals, LiveCompEquals = 0, 0, 0, 0
 local HasHooks, HasDestroys, AnyCleanups, HasSigEquals, SlowCommit, OwnExtra, HasEffContext =
 	false, false, false, false, false, false, false
-local ForceCommitNode: any, CurCtx: any = nil, nil
+local ForceCommitNode: any, ActiveContext: any = nil, nil
 
 @native
 const function HasPending(): boolean
@@ -84,8 +84,8 @@ const function WakeIfPending()
 end
 @native
 const function SetCtx(FrameLocal: any)
-	if CurCtx ~= FrameLocal then
-		CurCtx = FrameLocal
+	if ActiveContext ~= FrameLocal then
+		ActiveContext = FrameLocal
 		Context._internal.SetCurrent(FrameLocal)
 	end
 end
@@ -93,8 +93,8 @@ end
 const function IsNodeObserved(Count: any): boolean
 	const H = Count[HEIGHT]
 	if H == nil then
-		const Obs = Count[OBSERVERS]
-		return Obs ~= nil and Obs > 0
+		const ObserverCount = Count[OBSERVERS]
+		return ObserverCount ~= nil and ObserverCount > 0
 	end
 	return H ~= INF and H ~= SCOPE and Count[OBSERVERS] ~= nil and Count[OBSERVERS] ~= false
 end
@@ -104,7 +104,7 @@ const function IsObserved(NodeLocal: any): boolean
 end
 @native
 const function CurrentOwner(): any
-	return if OwnerSet then CurOwner else (CurNode or CurOwner)
+	return if OwnerSet then ActiveOwner else (TrackingNode or ActiveOwner)
 end
 @native
 const function IsDisposed(O: any): boolean
@@ -140,7 +140,7 @@ const function Noop() end
 
 @native
 const function MaybeFlushPrunes()
-	if PendingPrunes ~= nil and CurNode == nil and NestedRunning == 0 and not Flushing then
+	if PendingPrunes ~= nil and TrackingNode == nil and NestedRunning == 0 and not Flushing then
 		while PendingPrunes ~= nil do
 			const List = PendingPrunes
 			PendingPrunes = nil
@@ -152,10 +152,10 @@ const function MaybeFlushPrunes()
 end
 Context._internal.SetHooks(function(Count)
 	const P = OwnExtra
-	CurCtx, CurChildren, OwnExtra = Count, nil, true
+	ActiveContext, ActiveChildren, OwnExtra = Count, nil, true
 	return P
 end, function(P)
-	CurCtx, CurChildren, OwnExtra = P, nil, OwnerSet or P ~= nil
+	ActiveContext, ActiveChildren, OwnExtra = P, nil, OwnerSet or P ~= nil
 end)
 @native
 const function Insert(NodeLocal: any)
@@ -171,21 +171,21 @@ const function Insert(NodeLocal: any)
 	end
 end
 @native
-const function ReadThisRunFrom(RLocal: any, Idx: number, NewList: any, Run: number, S: any): boolean
+const function ReadThisRunFrom(RLocal: any, SourceIndex: number, NewList: any, Run: number, S: any): boolean
 	if Run > 0 then
 		const Seen = S[SEEN]
 		if Seen == Run then
 			return true
-		elseif Idx == DIVERGED and Seen < Run then
+		elseif SourceIndex == DIVERGED and Seen < Run then
 			return false
 		end
 	end
-	for Index = if RLocal[HEIGHT] == INF then E_SRC1 else SRC1, (if Idx == DIVERGED then NewList[1] else Idx) - 2, 2 do
+	for Index = if RLocal[HEIGHT] == INF then E_SRC1 else SRC1, (if SourceIndex == DIVERGED then NewList[1] else SourceIndex) - 2, 2 do
 		if RLocal[Index] == S then
 			return true
 		end
 	end
-	if Idx == DIVERGED then
+	if SourceIndex == DIVERGED then
 		for Index = 3, NewList[2] do
 			if NewList[Index] == S then
 				return true
@@ -195,11 +195,11 @@ const function ReadThisRunFrom(RLocal: any, Idx: number, NewList: any, Run: numb
 	return false
 end
 const function CheckCompRun(NodeLocal: any, ...: any)
-	CompRunActive, AnyReruns = true, true
-	const Cn = (CompRuns[NodeLocal] or 0) + 1
-	CompRuns[NodeLocal] = Cn
+	ComputedRunActive, AnyReruns = true, true
+	const Cn = (ComputedRuns[NodeLocal] or 0) + 1
+	ComputedRuns[NodeLocal] = Cn
 	if Cn > RERUN_LIMIT then
-		CurNode, CurIdx, CurNew, EvalNode = NodeLocal, NodeLocal[NSRC], nil, NodeLocal
+		TrackingNode, TrackingIndex, NewDependencies, EvaluatingNode = NodeLocal, NodeLocal[NSRC], nil, NodeLocal
 		error("Interfacer detected a cyclic or unstable computed in stabilize()", 0)
 	end
 end
@@ -237,7 +237,7 @@ end
 @native
 const function MarkOrDefer(O: any, Source: any, ReLocal: any)
 	if O == ReLocal then
-		if CurNode ~= nil or ReadThisRunFrom(O, CurIdx, CurNew, CurRun, Source) then
+		if TrackingNode ~= nil or ReadThisRunFrom(O, TrackingIndex, NewDependencies, TrackingRun, Source) then
 			SelfWritten = O
 		end
 	elseif NestedRunning > 0 and ActiveEffects[O] ~= nil then
@@ -248,7 +248,7 @@ const function MarkOrDefer(O: any, Source: any, ReLocal: any)
 end
 @native
 const function MarkObservers(SignalValue: any, Count: number)
-	const RLocal, ReLocal = CurNode, RunningEffect
+	const RLocal, ReLocal = TrackingNode, RunningEffect
 	for Index = SIG_OBS1, Count + SIG_OBS0 do
 		const O = SignalValue[Index]
 		if O ~= RLocal then
@@ -262,8 +262,8 @@ const function MarkObservers(SignalValue: any, Count: number)
 end
 @native
 const function MarkSelf(NodeLocal: any)
-	const RLocal = CurNode
-	if RLocal and ReadThisRunFrom(RLocal, CurIdx, CurNew, CurRun, NodeLocal) then
+	const RLocal = TrackingNode
+	if RLocal and ReadThisRunFrom(RLocal, TrackingIndex, NewDependencies, TrackingRun, NodeLocal) then
 		if RLocal[HEIGHT] == INF then
 			SelfWritten = RLocal
 		else
@@ -273,8 +273,8 @@ const function MarkSelf(NodeLocal: any)
 		RLocal == nil
 		and RunningEffect ~= NoEffect
 		and SelfWritten ~= RunningEffect
-		and (EvalNode == nil or EvalNode == RunningEffect)
-		and ReadThisRunFrom(RunningEffect, CurIdx, CurNew, CurRun, NodeLocal)
+		and (EvaluatingNode == nil or EvaluatingNode == RunningEffect)
+		and ReadThisRunFrom(RunningEffect, TrackingIndex, NewDependencies, TrackingRun, NodeLocal)
 	then
 		SelfWritten = RunningEffect
 	end
@@ -284,7 +284,7 @@ const function MarkSelf(NodeLocal: any)
 end
 const function PushOuterEffect(
 	EffectNode: any,
-	Idx: number,
+	SourceIndex: number,
 	New: any,
 	Run: number,
 	CanChk: boolean,
@@ -295,10 +295,12 @@ const function PushOuterEffect(
 	if SetRun and NestedRunning > 0 and ActiveEffects[EffectNode] ~= nil then
 		return nil
 	end
-	const FrameLocal: RunningFrame = if NestedRunning == 0 then OuterSlot else { Idx, New, Run, CanChk, false, OuterEpoch }
+	const FrameLocal: RunningFrame = if NestedRunning == 0
+		then OuterSlot
+		else { SourceIndex, New, Run, CanChk, false, OuterEpoch }
 	if NestedRunning == 0 then
 		FrameLocal[1], FrameLocal[2], FrameLocal[3], FrameLocal[4], FrameLocal[5], FrameLocal[6], OuterEpoch =
-			Idx, New, Run, CanChk, false, OuterEpoch, NextEp
+			SourceIndex, New, Run, CanChk, false, OuterEpoch, NextEp
 	else
 		OuterEpoch = -1
 	end
@@ -351,22 +353,22 @@ do
 				return true
 			end
 		end
-		const StNode, StH, WasBusy = if Busy then {} else PoolNode, if Busy then {} else PoolH, Busy
+		const StackNodes, StackHeights, WasBusy = if Busy then {} else PoolNode, if Busy then {} else PoolH, Busy
 		const Seen: any = if Repair then {} else nil
-		Busy, StNode[1], StH[1] = true, Root, RootH or Root[HEIGHT]
-		local Sp = 1
-		while Sp > 0 do
-			const NodeLocal, H = StNode[Sp], StH[Sp]
-			StNode[Sp], Sp = nil, Sp - 1
-			const Obs = NodeLocal[OBSERVERS]
+		Busy, StackNodes[1], StackHeights[1] = true, Root, RootH or Root[HEIGHT]
+		local StackPointer = 1
+		while StackPointer > 0 do
+			const NodeLocal, H = StackNodes[StackPointer], StackHeights[StackPointer]
+			StackNodes[StackPointer], StackPointer = nil, StackPointer - 1
+			const ObserverCount = NodeLocal[OBSERVERS]
 			if Repair then
-				if Seen[NodeLocal] or not H or H == INF or not Obs then
+				if Seen[NodeLocal] or not H or H == INF or not ObserverCount then
 					continue
 				end
 				Seen[NodeLocal] = true
 			else
 				if NodeLocal == Target then
-					ClearRange(StNode, 1, Sp)
+					ClearRange(StackNodes, 1, StackPointer)
 					Busy = WasBusy
 					return false
 				elseif NodeLocal ~= Root then
@@ -375,13 +377,13 @@ do
 					end
 					BumpH(NodeLocal, H)
 				end
-				if not Obs then
+				if not ObserverCount then
 					continue
 				end
 			end
-			const IsList = not Obs[HEIGHT]
-			for Index = OBS1, if IsList then Obs[1] else OBS1 do
-				const O = if IsList then Obs[Index] else Obs
+			const IsList = not ObserverCount[HEIGHT]
+			for Index = OBS1, if IsList then ObserverCount[1] else OBS1 do
+				const O = if IsList then ObserverCount[Index] else ObserverCount
 				const Oh = O[HEIGHT]
 				if Repair then
 					if Oh ~= INF then
@@ -389,12 +391,12 @@ do
 							BumpH(O, H + 1)
 							Seen[O] = nil
 						end
-						Sp += 1
-						StNode[Sp], StH[Sp] = O, O[HEIGHT]
+						StackPointer += 1
+						StackNodes[StackPointer], StackHeights[StackPointer] = O, O[HEIGHT]
 					end
 				elseif Oh <= H then
-					Sp += 1
-					StNode[Sp], StH[Sp] = O, H + 1
+					StackPointer += 1
+					StackNodes[StackPointer], StackHeights[StackPointer] = O, H + 1
 				end
 			end
 		end
@@ -412,8 +414,8 @@ do
 	local HookHead, HookTail = 1, 0
 	const function WithHookCtx(Callback: (() -> ())?, Kind: string?)
 		const PNode, PEval, PRun, POwner, PSet, PCtx, PExtra, PCh =
-			CurNode, EvalNode, RunningEffect, CurOwner, OwnerSet, CurCtx, OwnExtra, CurChildren
-		CurNode, EvalNode, RunningEffect, CurOwner, OwnerSet, OwnExtra, CurChildren =
+			TrackingNode, EvaluatingNode, RunningEffect, ActiveOwner, OwnerSet, ActiveContext, OwnExtra, ActiveChildren
+		TrackingNode, EvaluatingNode, RunningEffect, ActiveOwner, OwnerSet, OwnExtra, ActiveChildren =
 			nil, nil, NoEffect, nil, false, false, nil
 		SetCtx(nil)
 		if Callback then
@@ -441,7 +443,7 @@ do
 			HookHead, HookTail = 1, 0
 		end
 		SetCtx(PCtx)
-		CurNode, EvalNode, RunningEffect, CurOwner, OwnerSet, OwnExtra, CurChildren =
+		TrackingNode, EvaluatingNode, RunningEffect, ActiveOwner, OwnerSet, OwnExtra, ActiveChildren =
 			PNode, PEval, PRun, POwner, PSet, PExtra, PCh
 	end
 	RunHookNow = WithHookCtx :: any
@@ -624,19 +626,19 @@ do
 	end
 	const function AbortGoLive(
 		RootObs: any,
-		StNode: { any },
-		StI: { number },
+		StackNodes: { any },
+		StackIndices: { number },
 		StHooked: { boolean },
 		WasBusy: boolean,
-		Sp: number,
+		StackPointer: number,
 		FailI: number,
 		RepairRoot: boolean
 	): boolean
-		StI[Sp] = FailI
-		for Key = Sp, 1, -1 do
-			const Count = StNode[Key]
-			StNode[Key] = nil
-			for Cursor = StI[Key] - 2, SRC1, -2 do
+		StackIndices[StackPointer] = FailI
+		for Key = StackPointer, 1, -1 do
+			const Count = StackNodes[Key]
+			StackNodes[Key] = nil
+			for Cursor = StackIndices[Key] - 2, SRC1, -2 do
 				Unsubscribe(Count[Cursor], Count, Count[Cursor + 1])
 				Count[Cursor + 1] = 0
 			end
@@ -674,13 +676,13 @@ do
 	@native
 	const function GoLiveIter(RootNode: any, RootObs: any): boolean
 		const Rh, WasBusy = PushHook(), PoolBusy
-		const StNode, StI, StHooked =
+		const StackNodes, StackIndices, StHooked =
 			if WasBusy then {} else PoolNode, if WasBusy then {} else PoolI, if WasBusy then {} else PoolHooked
-		RootNode[OBSERVERS], PoolBusy, StNode[1], StI[1], StHooked[1] =
+		RootNode[OBSERVERS], PoolBusy, StackNodes[1], StackIndices[1], StHooked[1] =
 			if Rh then RootObs else ACTIVATING, true, RootNode, SRC1, Rh
-		local Sp = 1
-		while Sp > 0 do
-			local NodeLocal, Index, Pushed = StNode[Sp], StI[Sp], false
+		local StackPointer = 1
+		while StackPointer > 0 do
+			local NodeLocal, Index, Pushed = StackNodes[StackPointer], StackIndices[StackPointer], false
 			const Last = NodeLocal[NSRC] - 2
 			while Index <= Last do
 				const S = NodeLocal[Index]
@@ -689,7 +691,7 @@ do
 					if N0 then
 						const Count = N0 + 1
 						S[OBSERVERS], S[Count + SIG_OBS0], NodeLocal[Index + 1] = Count, NodeLocal, Count
-						if StHooked[Sp] and Count == 1 then
+						if StHooked[StackPointer] and Count == 1 then
 							FireHook(S)
 						end
 					else
@@ -698,34 +700,54 @@ do
 					Index += 2
 				elseif S[OBSERVERS] == false then
 					const Ch = PushHook()
-					S[OBSERVERS], StI[Sp], Sp = if Ch then NodeLocal else ACTIVATING, Index, Sp + 1
-					StNode[Sp], StI[Sp], StHooked[Sp], Pushed = S, SRC1, Ch, true
+					S[OBSERVERS], StackIndices[StackPointer], StackPointer =
+						if Ch then NodeLocal else ACTIVATING, Index, StackPointer + 1
+					StackNodes[StackPointer], StackIndices[StackPointer], StHooked[StackPointer], Pushed =
+						S, SRC1, Ch, true
 					break
 				else
 					const Result = Subscribe(S, NodeLocal)
 					if Result < 0 then
-						return AbortGoLive(RootObs, StNode, StI, StHooked, WasBusy, Sp, Index, false)
+						return AbortGoLive(
+							RootObs,
+							StackNodes,
+							StackIndices,
+							StHooked,
+							WasBusy,
+							StackPointer,
+							Index,
+							false
+						)
 					end
 					NodeLocal[Index + 1], Index = Result, Index + 2
 				end
 			end
 			if not Pushed then
-				const Hooked = StHooked[Sp]
-				NodeLocal[OBSERVERS] = if Sp > 1 then StNode[Sp - 1] else RootObs
+				const Hooked = StHooked[StackPointer]
+				NodeLocal[OBSERVERS] = if StackPointer > 1 then StackNodes[StackPointer - 1] else RootObs
 				if not Hooked and NodeLocal[STAMP] == Epoch then
 					NodeLocal[STAMP] = NodeLocal[HEIGHT] + LIVE_BASE
 				else
 					FinishGoLive(NodeLocal, Last, Hooked)
 				end
-				StNode[Sp], Sp = nil, Sp - 1
-				if Sp > 0 then
-					const P, Pi, Sh = StNode[Sp], StI[Sp], NodeLocal[HEIGHT]
-					P[Pi + 1], StI[Sp] = OBS1, Pi + 2
+				StackNodes[StackPointer], StackPointer = nil, StackPointer - 1
+				if StackPointer > 0 then
+					const P, Pi, Sh = StackNodes[StackPointer], StackIndices[StackPointer], NodeLocal[HEIGHT]
+					P[Pi + 1], StackIndices[StackPointer] = OBS1, Pi + 2
 					if Sh >= P[HEIGHT] then
 						if P[OBSERVERS] == ACTIVATING then
 							P[HEIGHT] = Sh + 1
 						elseif not RaiseVisit(P, Sh + 1, NodeLocal) then
-							return AbortGoLive(RootObs, StNode, StI, StHooked, WasBusy, Sp, Pi + 2, true)
+							return AbortGoLive(
+								RootObs,
+								StackNodes,
+								StackIndices,
+								StHooked,
+								WasBusy,
+								StackPointer,
+								Pi + 2,
+								true
+							)
 						end
 					end
 				end
@@ -791,21 +813,23 @@ do
 	@native
 	const function GoDeadIter(Root: any)
 		const Rh, WasBusy = PushHook(), PoolBusy
-		const StNode, StI, StHooked =
+		const StackNodes, StackIndices, StHooked =
 			if WasBusy then {} else PoolNode, if WasBusy then {} else PoolI, if WasBusy then {} else PoolHooked
-		PoolBusy, StNode[1], StI[1], StHooked[1] = true, Root, Root[NSRC] - 2, Rh
-		local Sp = 1
-		while Sp > 0 do
-			local NodeLocal, Index, Hooked, Pushed = StNode[Sp], StI[Sp], StHooked[Sp], false
+		PoolBusy, StackNodes[1], StackIndices[1], StHooked[1] = true, Root, Root[NSRC] - 2, Rh
+		local StackPointer = 1
+		while StackPointer > 0 do
+			local NodeLocal, Index, Hooked, Pushed =
+				StackNodes[StackPointer], StackIndices[StackPointer], StHooked[StackPointer], false
 			while Index >= SRC1 do
 				const S, Cursor = NodeLocal[Index], NodeLocal[Index + 1]
-				const Obs = S[OBSERVERS]
-				if Obs == Cursor and not Hooked then
+				const ObserverCount = S[OBSERVERS]
+				if ObserverCount == Cursor and not Hooked then
 					S[Cursor + SIG_OBS0], S[OBSERVERS], Index = nil, Cursor - 1, Index - 2
-				elseif Obs == NodeLocal then
+				elseif ObserverCount == NodeLocal then
 					const Ch = PushHook()
-					S[OBSERVERS], StI[Sp], Sp = false, Index - 2, Sp + 1
-					StNode[Sp], StI[Sp], StHooked[Sp], Pushed = S, S[NSRC] - 2, Ch, true
+					S[OBSERVERS], StackIndices[StackPointer], StackPointer = false, Index - 2, StackPointer + 1
+					StackNodes[StackPointer], StackIndices[StackPointer], StHooked[StackPointer], Pushed =
+						S, S[NSRC] - 2, Ch, true
 					break
 				else
 					Unsubscribe(S, NodeLocal, Cursor)
@@ -828,7 +852,7 @@ do
 					FireHook(NodeLocal)
 					EndHooks()
 				end
-				StNode[Sp], Sp = nil, Sp - 1
+				StackNodes[StackPointer], StackPointer = nil, StackPointer - 1
 			end
 		end
 		PoolBusy = WasBusy
@@ -846,10 +870,10 @@ do
 		end
 		for Index = Root[NSRC] - 2, SRC1, -2 do
 			const S, Cursor = Root[Index], Root[Index + 1]
-			const Obs = S[OBSERVERS]
-			if Obs == Cursor and not Hooked then
+			const ObserverCount = S[OBSERVERS]
+			if ObserverCount == Cursor and not Hooked then
 				S[Cursor + SIG_OBS0], S[OBSERVERS] = nil, Cursor - 1
-			elseif Obs == Root then
+			elseif ObserverCount == Root then
 				S[OBSERVERS] = false
 				GoDead(S, D + 1)
 			else
@@ -888,58 +912,65 @@ do
 		end
 	end
 	@native
-	function ReconcileLocal(NodeLocal: any, Nslot: number, Last: number, Idx: number, NewList: any, LiveLocal: boolean)
+	function ReconcileLocal(
+		NodeLocal: any,
+		Nslot: number,
+		Last: number,
+		SourceIndex: number,
+		NewList: any,
+		LiveLocal: boolean
+	)
 		const Hooked = HasHooks and LiveLocal
 		if Hooked then
 			HookDepth += 1
 		end
 		local Cycle = false
 		if not NewList then
-			if Idx > Last then
+			if SourceIndex > Last then
 				if LiveLocal then
-					for Index = Last, Idx - 2, 2 do
+					for Index = Last, SourceIndex - 2, 2 do
 						const Back = Subscribe(NodeLocal[Index], NodeLocal)
 						if Back < 0 then
-							ClearRange(NodeLocal, Index, Idx - 1)
-							Idx, CurIdx, CurNew, Cycle = Index, Index, nil, true
+							ClearRange(NodeLocal, Index, SourceIndex - 1)
+							SourceIndex, TrackingIndex, NewDependencies, Cycle = Index, Index, nil, true
 							break
 						end
 						NodeLocal[Index + 1] = Back
 					end
 				end
 			else
-				for Index = Last - 2, Idx, -2 do
+				for Index = Last - 2, SourceIndex, -2 do
 					if LiveLocal then
 						DropDep(NodeLocal[Index], NodeLocal, NodeLocal[Index + 1])
 					end
 					NodeLocal[Index], NodeLocal[Index + 1] = nil, nil
 				end
 			end
-			NodeLocal[Nslot] = Idx
+			NodeLocal[Nslot] = SourceIndex
 		elseif not LiveLocal then
-			local Key = Idx
+			local Key = SourceIndex
 			for Index = 3, NewList[2] do
 				NodeLocal[Key], NodeLocal[Key + 1], NewList[Index], Key = NewList[Index], 0, nil, Key + 2
 			end
 			FreeNew, NodeLocal[Nslot] = NewList, Key
 			ClearRange(NodeLocal, Key, Last - 1)
 		else
-			const NNew, NOld = NewList[2], Last - Idx
+			const NNew, NOld = NewList[2], Last - SourceIndex
 			if NOld == 2 and NNew == 3 then
-				const OldS, OldBack, S = NodeLocal[Idx], NodeLocal[Idx + 1], NewList[3]
+				const OldS, OldBack, S = NodeLocal[SourceIndex], NodeLocal[SourceIndex + 1], NewList[3]
 				NewList[3], FreeNew = nil, NewList
 				const Back = Subscribe(S, NodeLocal)
 				if Back < 0 then
-					CurIdx, CurNew, Cycle = Last, nil, true
+					TrackingIndex, NewDependencies, Cycle = Last, nil, true
 				else
-					NodeLocal[Idx], NodeLocal[Idx + 1] = S, Back
+					NodeLocal[SourceIndex], NodeLocal[SourceIndex + 1] = S, Back
 					DropDep(OldS, NodeLocal, OldBack)
 				end
 			else
 				const Tail, WasBusy = if TailBusy then {} else OldTail, TailBusy
 				TailBusy = true
-				table.move(NodeLocal, Idx, Last - 1, 1, Tail)
-				local Key, PrevJ = Idx, 1
+				table.move(NodeLocal, SourceIndex, Last - 1, 1, Tail)
+				local Key, PrevJ = SourceIndex, 1
 				for Index = 3, NNew do
 					const S = NewList[Index]
 					NewList[Index] = nil
@@ -957,7 +988,7 @@ do
 							const Result = Subscribe(S, NodeLocal)
 							if Result < 0 then
 								ClearRange(NewList, Index + 1, NNew)
-								CurIdx, CurNew, Cycle = Key, nil, true
+								TrackingIndex, NewDependencies, Cycle = Key, nil, true
 								break
 							end
 							Back, PrevJ = Result, if PrevJ == 1 then -1 else PrevJ
@@ -1012,18 +1043,25 @@ do
 		end
 	end
 	function RunProtected(Cbs: { any }, Old: any, Dest: boolean, Kind: string)
-		const PNode, POwner, PSet, PIdx = CurNode, CurOwner, OwnerSet, CbIdx
-		CurNode, CurChildren, CurOwner, OwnerSet = nil, nil, nil, false
+		const PNode, POwner, PSet, PIdx = TrackingNode, ActiveOwner, OwnerSet, CbIdx
+		TrackingNode, ActiveChildren, ActiveOwner, OwnerSet = nil, nil, nil, false
 		local From = 1
 		while true do
-			const Succeeded, Failure = (xpcall :: (...any) -> (boolean, any))(RunCallbacks, Traceback, Cbs, From, Old, Dest)
+			const Succeeded, Failure = (xpcall :: (...any) -> (boolean, any))(
+				RunCallbacks,
+				Traceback,
+				Cbs,
+				From,
+				Old,
+				Dest
+			)
 			if Succeeded then
 				break
 			end
 			Warn(`[Interfacer] {Kind} error:\n{Failure}`)
 			From = CbIdx + 1
 		end
-		CurNode, CurOwner, OwnerSet, CbIdx, CurChildren = PNode, POwner, PSet, PIdx, nil
+		TrackingNode, ActiveOwner, OwnerSet, CbIdx, ActiveChildren = PNode, POwner, PSet, PIdx, nil
 	end
 end
 
@@ -1042,8 +1080,8 @@ do
 	end
 	@native
 	function DisposeChildList(C: any, ValueLocal: any, Destroyed: boolean)
-		CurChildren = nil
-		if not HasHooks and not HasDestroys and NFailed == 0 then
+		ActiveChildren = nil
+		if not HasHooks and not HasDestroys and FailedCount == 0 then
 			const HasCompEq = LiveCompEquals > 0
 			local Key = C[1]
 			while Key >= 2 do
@@ -1069,8 +1107,8 @@ do
 					NodeLocal[E_FN], NodeLocal[STAMP], NodeLocal[E_NSRC] = nil, INF, DISPOSED_NSRC
 					if Nsrc == E_SRC1 + 2 then
 						const S, Cursor = NodeLocal[E_SRC1], NodeLocal[E_SRC1 + 1]
-						const Obs = S[OBSERVERS]
-						if Obs == NodeLocal and C[Key - 1] == S and not S[CHILDREN] and S[FN] then
+						const ObserverCount = S[OBSERVERS]
+						if ObserverCount == NodeLocal and C[Key - 1] == S and not S[CHILDREN] and S[FN] then
 							if HasCompEq and S.Equals then
 								LiveCompEquals -= 1
 								SlowCommit = LiveCompEquals > 0
@@ -1087,7 +1125,7 @@ do
 							end
 							S[FN], S[NSRC], S[STAMP], S[VALUE], S[OBSERVERS], Key =
 								nil, DISPOSED_NSRC, LIVE_MAX_IDLE, nil, nil, Key - 1
-						elseif Obs == Cursor then
+						elseif ObserverCount == Cursor then
 							S[Cursor + SIG_OBS0], S[OBSERVERS] = nil, Cursor - 1
 						else
 							Unsubscribe(S, NodeLocal, Cursor)
@@ -1099,7 +1137,7 @@ do
 				else
 					DisposeOne(NodeLocal)
 				end
-				if HasHooks or HasDestroys or NFailed > 0 then
+				if HasHooks or HasDestroys or FailedCount > 0 then
 					for Rem = Key - 1, 2, -1 do
 						DisposeOne(C[Rem])
 					end
@@ -1180,8 +1218,14 @@ do
 			if NodeLocal[CHILDREN] then
 				DisposeChildren(NodeLocal, CHILDREN, nil, true)
 			end
-			if QueueCap > 4096 and QueueHead > QueueTail and CurOwner == nil and CurNode == nil and not Flushing then
-				Queue, QueueCap = {}, 0
+			if
+				QueueCapacity > 4096
+				and QueueHead > QueueTail
+				and ActiveOwner == nil
+				and TrackingNode == nil
+				and not Flushing
+			then
+				Queue, QueueCapacity = {}, 0
 			end
 		else
 			const IsEff = H == INF
@@ -1198,24 +1242,25 @@ do
 				ValueLocal = NodeLocal[VALUE]
 				if LiveCompEquals > 0 and NodeLocal.Equals then
 					LiveCompEquals -= 1
-					SlowCommit = LiveCompEquals > 0 or NFailed > 0
+					SlowCommit = LiveCompEquals > 0 or FailedCount > 0
 				end
-				if NFailed > 0 then
+				if FailedCount > 0 then
 					Unfail(NodeLocal)
 				end
 			end
-			const Obs, Nsrc = if IsEff then true else NodeLocal[OBSERVERS], NodeLocal[NsrcSlot]
-			NodeLocal[FnSlot], NodeLocal[STAMP], NodeLocal[NsrcSlot] = nil, if IsEff then INF else LIVE_MAX_IDLE, DISPOSED_NSRC
+			const ObserverCount, Nsrc = if IsEff then true else NodeLocal[OBSERVERS], NodeLocal[NsrcSlot]
+			NodeLocal[FnSlot], NodeLocal[STAMP], NodeLocal[NsrcSlot] =
+				nil, if IsEff then INF else LIVE_MAX_IDLE, DISPOSED_NSRC
 			if NodeLocal[ChSlot] then
 				DisposeChildren(NodeLocal, ChSlot, ValueLocal, true)
 			end
 			if IsEff then
 				UnsubSources(NodeLocal, E_SRC1, Nsrc)
 			else
-				if Obs then
-					const IsList = not Obs[HEIGHT]
-					for Index = OBS1, if IsList then Obs[1] else OBS1 do
-						RemoveSource(if IsList then Obs[Index] else Obs, NodeLocal)
+				if ObserverCount then
+					const IsList = not ObserverCount[HEIGHT]
+					for Index = OBS1, if IsList then ObserverCount[1] else OBS1 do
+						RemoveSource(if IsList then ObserverCount[Index] else ObserverCount, NodeLocal)
 					end
 					NodeLocal[OBSERVERS] = false
 					UnsubSources(NodeLocal, SRC1, Nsrc)
@@ -1259,10 +1304,10 @@ end
 -- Evaluation, settling & pulling --------------------------------------------------------------------------------------
 
 @native
-const function NotifyObservers(Obs: any, NodeLocal: any)
-	const RLocal, E, X, IsList = CurNode, EvalNode, RunningEffect, not Obs[HEIGHT]
-	for Index = OBS1, if IsList then Obs[1] else OBS1 do
-		const O = if IsList then Obs[Index] else Obs
+const function NotifyObservers(ObserverCount: any, NodeLocal: any)
+	const RLocal, E, X, IsList = TrackingNode, EvaluatingNode, RunningEffect, not ObserverCount[HEIGHT]
+	for Index = OBS1, if IsList then ObserverCount[1] else OBS1 do
+		const O = if IsList then ObserverCount[Index] else ObserverCount
 		if O ~= RLocal and O ~= E then
 			if X == nil then
 				MarkOne(O)
@@ -1273,16 +1318,16 @@ const function NotifyObservers(Obs: any, NodeLocal: any)
 	end
 end
 @native
-const function PropagateChange(NodeLocal: any, Obs: any, Deferred: boolean, IsSelfPull: boolean)
+const function PropagateChange(NodeLocal: any, ObserverCount: any, Deferred: boolean, IsSelfPull: boolean)
 	if IsSelfPull then
 		if NestedRunning > 0 and Epoch ~= OuterEpoch then
 			ScanOuterEffects(NodeLocal, nil, true)
 		end
-	elseif CurNode or RunningEffect ~= NoEffect or (NestedRunning > 0 and Epoch ~= OuterEpoch) then
+	elseif TrackingNode or RunningEffect ~= NoEffect or (NestedRunning > 0 and Epoch ~= OuterEpoch) then
 		MarkSelf(NodeLocal)
 	end
-	if Obs and not Deferred then
-		NotifyObservers(Obs, NodeLocal)
+	if ObserverCount and not Deferred then
+		NotifyObservers(ObserverCount, NodeLocal)
 		WakeIfPending()
 	end
 end
@@ -1297,22 +1342,22 @@ function Unfail(NodeLocal: any): boolean
 	if At == nil then
 		return false
 	end
-	Failed[NodeLocal], NFailed = nil, NFailed - 1
-	if NFailed == 0 then
+	Failed[NodeLocal], FailedCount = nil, FailedCount - 1
+	if FailedCount == 0 then
 		SlowCommit = LiveCompEquals > 0
 	end
 	return At == NodeLocal[CHANGED]
 end
 @native
-const function CommitValue(NodeLocal: any, New: any, Obs: any, Deferred: boolean, IsSelfPull: boolean)
+const function CommitValue(NodeLocal: any, New: any, ObserverCount: any, Deferred: boolean, IsSelfPull: boolean)
 	NodeLocal[VALUE], NodeLocal[CHANGED] = New, Epoch
-	if NFailed > 0 then
+	if FailedCount > 0 then
 		Unfail(NodeLocal)
 	end
-	PropagateChange(NodeLocal, Obs, Deferred, IsSelfPull)
+	PropagateChange(NodeLocal, ObserverCount, Deferred, IsSelfPull)
 end
-const function FinishErrored(NodeLocal: any, Idx: number, NewList: any, Failure: any, IsSelfPull: boolean?)
-	const TargetIdx, IsEff = if NewList then NewList[1] else Idx, NodeLocal[HEIGHT] == INF
+const function FinishErrored(NodeLocal: any, SourceIndex: number, NewList: any, Failure: any, IsSelfPull: boolean?)
+	const TargetIdx, IsEff = if NewList then NewList[1] else SourceIndex, NodeLocal[HEIGHT] == INF
 	if not NodeLocal[if IsEff then E_FN else FN] then
 		Reap(NodeLocal)
 		return
@@ -1320,9 +1365,10 @@ const function FinishErrored(NodeLocal: any, Idx: number, NewList: any, Failure:
 	const Nslot = if IsEff then E_NSRC else NSRC
 	const Last = NodeLocal[Nslot]
 	if NewList or TargetIdx ~= Last then
-		const SIdx, SNew = CurIdx, CurNew
-		const OkRec, ErrRec = pcall(ReconcileLocal, NodeLocal, Nslot, Last, TargetIdx, NewList, IsEff or NodeLocal[OBSERVERS] ~= false)
-		CurIdx, CurNew = SIdx, SNew
+		const SIdx, SNew = TrackingIndex, NewDependencies
+		const OkRec, ErrRec =
+			pcall(ReconcileLocal, NodeLocal, Nslot, Last, TargetIdx, NewList, IsEff or NodeLocal[OBSERVERS] ~= false)
+		TrackingIndex, NewDependencies = SIdx, SNew
 		if not OkRec then
 			Warn(`[Interfacer] error reconciling failed node dependencies:\n{ErrRec}`)
 		end
@@ -1336,12 +1382,12 @@ const function FinishErrored(NodeLocal: any, Idx: number, NewList: any, Failure:
 	end
 	MarkChanged(NodeLocal, IsSelfPull)
 	if not Failed[NodeLocal] then
-		NFailed, SlowCommit = NFailed + 1, true
+		FailedCount, SlowCommit = FailedCount + 1, true
 	end
 	Failed[NodeLocal] = NodeLocal[CHANGED]
 end
 @native
-const function ReconcileComputed(NodeLocal: any, Idx: number, Last: number, NewList: any): boolean
+const function ReconcileComputed(NodeLocal: any, SourceIndex: number, Last: number, NewList: any): boolean
 	const SavedForced = SlowCommit and ForceCommitNode == NodeLocal
 	if SavedForced then
 		ForceCommitNode = nil
@@ -1351,7 +1397,14 @@ const function ReconcileComputed(NodeLocal: any, Idx: number, Last: number, NewL
 		Reap(NodeLocal)
 		return false
 	end
-	ReconcileLocal(NodeLocal, NSRC, Last, if NewList then NewList[1] else Idx, NewList, NodeLocal[OBSERVERS] ~= false)
+	ReconcileLocal(
+		NodeLocal,
+		NSRC,
+		Last,
+		if NewList then NewList[1] else SourceIndex,
+		NewList,
+		NodeLocal[OBSERVERS] ~= false
+	)
 	if not NodeLocal[FN] then
 		return false
 	elseif SavedForced then
@@ -1359,14 +1412,22 @@ const function ReconcileComputed(NodeLocal: any, Idx: number, Last: number, NewL
 	end
 	return true
 end
-const function CommitComputedSlow(NodeLocal: any, New: any, Previous: any, Obs: any, Def: boolean, SelfPull: boolean, ...: any)
+const function CommitComputedSlow(
+	NodeLocal: any,
+	New: any,
+	Previous: any,
+	ObserverCount: any,
+	Def: boolean,
+	SelfPull: boolean,
+	...: any
+)
 	const Forced = ForceCommitNode == NodeLocal
 	if Forced then
 		ForceCommitNode = nil
 	end
 	if (not SameVal(New, Previous) or Forced) and (Previous == Previous or New ~= SAME_VALUE) then
-		CommitValue(NodeLocal, New, Obs, Def, SelfPull)
-	elseif NFailed > 0 and Unfail(NodeLocal) then
+		CommitValue(NodeLocal, New, ObserverCount, Def, SelfPull)
+	elseif FailedCount > 0 and Unfail(NodeLocal) then
 		MarkChanged(NodeLocal, SelfPull)
 		NodeLocal[STAMP] = Epoch
 	end
@@ -1388,11 +1449,11 @@ const function RunComputed(NodeLocal: any)
 				break
 			end
 		end
-		const PNode, PIdx, PNew, PRun, PEval = CurNode, CurIdx, CurNew, CurRun, EvalNode
+		const PNode, PIdx, PNew, PRun, PEval = TrackingNode, TrackingIndex, NewDependencies, TrackingRun, EvaluatingNode
 		const HadExtra, PRunning = OwnExtra, RunningEffect
 		local PCtx: any, POwner: any, PSet: boolean = nil, nil, false
 		if HadExtra then
-			PCtx, POwner, PSet = CurCtx, CurOwner, OwnerSet
+			PCtx, POwner, PSet = ActiveContext, ActiveOwner, OwnerSet
 			OwnerSet, OwnExtra = false, false
 			if PCtx ~= nil then
 				SetCtx(nil)
@@ -1401,17 +1462,19 @@ const function RunComputed(NodeLocal: any)
 		const EffFrame = if PRunning ~= NoEffect
 				and SelfWritten ~= PRunning
 				and (PEval == nil or PEval == PRunning)
-			then PushOuterEffect(PRunning, PIdx, PNew, PRun, true, EffEpoch, true)
+			then PushOuterEffect(PRunning, PIdx, PNew, PRun, true, EffectEpoch, true)
 			else nil
-		EvalNode, CurRun, CurNode, CurIdx, CurNew, CurChildren = NodeLocal, -1, NodeLocal, SRC1, nil, nil
+		EvaluatingNode, TrackingRun, TrackingNode, TrackingIndex, NewDependencies, ActiveChildren =
+			NodeLocal, -1, NodeLocal, SRC1, nil, nil
 		const New = NodeLocal[FN](NodeLocal[VALUE])
-		const Idx, NewList = CurIdx, CurNew
-		CurNode, CurIdx, CurNew, CurRun, CurChildren, RunningEffect = PNode, PIdx, PNew, PRun, nil, PRunning
+		const SourceIndex, NewList = TrackingIndex, NewDependencies
+		TrackingNode, TrackingIndex, NewDependencies, TrackingRun, ActiveChildren, RunningEffect =
+			PNode, PIdx, PNew, PRun, nil, PRunning
 		if HadExtra then
-			if PCtx ~= nil or CurCtx ~= nil then
+			if PCtx ~= nil or ActiveContext ~= nil then
 				SetCtx(PCtx)
 			end
-			CurOwner, OwnerSet, OwnExtra = POwner, PSet, PSet or PCtx ~= nil
+			ActiveOwner, OwnerSet, OwnExtra = POwner, PSet, PSet or PCtx ~= nil
 		elseif OwnExtra then
 			SetCtx(nil)
 			OwnerSet, OwnExtra = false, false
@@ -1419,37 +1482,46 @@ const function RunComputed(NodeLocal: any)
 		if EffFrame ~= nil and PopOuterEffect(PRunning, EffFrame) then
 			SelfWritten = PRunning
 		end
-		local Obs, Last = NodeLocal[OBSERVERS], NodeLocal[NSRC]
-		if Idx ~= Last then
-			if not Obs and Idx > Last then
-				NodeLocal[NSRC] = Idx
+		local ObserverCount, Last = NodeLocal[OBSERVERS], NodeLocal[NSRC]
+		if SourceIndex ~= Last then
+			if not ObserverCount and SourceIndex > Last then
+				NodeLocal[NSRC] = SourceIndex
 			else
 				if not SlowCommit and NodeLocal[FN] then
-					ReconcileLocal(NodeLocal, NSRC, Last, if NewList then NewList[1] else Idx, NewList, Obs ~= false)
+					ReconcileLocal(
+						NodeLocal,
+						NSRC,
+						Last,
+						if NewList then NewList[1] else SourceIndex,
+						NewList,
+						ObserverCount ~= false
+					)
 					if not NodeLocal[FN] then
-						EvalNode = PEval
+						EvaluatingNode = PEval
 						break
 					end
-				elseif not ReconcileComputed(NodeLocal, Idx, Last, NewList) then
-					EvalNode = PEval
+				elseif not ReconcileComputed(NodeLocal, SourceIndex, Last, NewList) then
+					EvaluatingNode = PEval
 					break
 				end
-				Obs = NodeLocal[OBSERVERS]
+				ObserverCount = NodeLocal[OBSERVERS]
 			end
 		end
-		EvalNode = PEval
+		EvaluatingNode = PEval
 		const SelfDirty, PrevVal = NodeLocal[STAMP] == 0, NodeLocal[VALUE]
-		NodeLocal[STAMP] = if Obs and NodeLocal[HEIGHT] <= HeapMin then NodeLocal[HEIGHT] + LIVE_BASE else Epoch
+		NodeLocal[STAMP] = if ObserverCount and NodeLocal[HEIGHT] <= HeapMin
+			then NodeLocal[HEIGHT] + LIVE_BASE
+			else Epoch
 		if SlowCommit then
-			CommitComputedSlow(NodeLocal, New, PrevVal, Obs, Deferred, IsSelfPull)
+			CommitComputedSlow(NodeLocal, New, PrevVal, ObserverCount, Deferred, IsSelfPull)
 		elseif
 			New ~= PrevVal
 			and (type(New) ~= "number" or New == New or type(PrevVal) ~= "number" or PrevVal == PrevVal)
 		then
 			NodeLocal[VALUE] = New
 			NodeLocal[CHANGED] = Epoch
-			if (Obs and not Deferred) or CurNode or RunningEffect ~= NoEffect or NestedRunning > 0 then
-				PropagateChange(NodeLocal, Obs, Deferred, IsSelfPull)
+			if (ObserverCount and not Deferred) or TrackingNode or RunningEffect ~= NoEffect or NestedRunning > 0 then
+				PropagateChange(NodeLocal, ObserverCount, Deferred, IsSelfPull)
 			end
 		end
 		if not SelfDirty then
@@ -1457,7 +1529,7 @@ const function RunComputed(NodeLocal: any)
 		end
 		Deferred, RerunsCount = false, RerunsCount + 1
 		if RerunsCount > RERUN_LIMIT then
-			CurNode, CurIdx, CurNew, EvalNode = NodeLocal, NodeLocal[NSRC], nil, NodeLocal
+			TrackingNode, TrackingIndex, NewDependencies, EvaluatingNode = NodeLocal, NodeLocal[NSRC], nil, NodeLocal
 			error("Interfacer detected a cyclic or unstable computed", 0)
 		end
 	end
@@ -1476,19 +1548,19 @@ do
 	end
 	@native
 	function PullGraph(Root: any)
-		const PNode, WasBusy = CurNode, PullPoolBusy
-		const StNode, StI = if WasBusy then {} else PullPoolNode, if WasBusy then {} else PullPoolI
-		CurNode, PullPoolBusy, StNode[1], StI[1] = nil, true, Root, InitSlot(Root)
-		local Sp = 1
-		while Sp > 0 do
-			const NodeLocal = StNode[Sp]
-			local Index, Dirty, Pushed = StI[Sp], false, false
+		const PNode, WasBusy = TrackingNode, PullPoolBusy
+		const StackNodes, StackIndices = if WasBusy then {} else PullPoolNode, if WasBusy then {} else PullPoolI
+		TrackingNode, PullPoolBusy, StackNodes[1], StackIndices[1] = nil, true, Root, InitSlot(Root)
+		local StackPointer = 1
+		while StackPointer > 0 do
+			const NodeLocal = StackNodes[StackPointer]
+			local Index, Dirty, Pushed = StackIndices[StackPointer], false, false
 			const IsLive = IsLiveNode(NodeLocal)
 			if Index < 0 then
 				Index = -Index
 				const S = NodeLocal[Index]
 				if not S then
-					StNode[Sp], Sp = nil, Sp - 1
+					StackNodes[StackPointer], StackPointer = nil, StackPointer - 1
 					continue
 				end
 				Index = if S[CHANGED] == nil or S[CHANGED] > NodeLocal[STAMP] then 0 else Index + 2
@@ -1505,16 +1577,18 @@ do
 					if IsLive then
 						Index += 2
 						if Stale and Sh >= HeapMin and (St ~= ERRORED or Sh > HeapMin) then
-							StI[Sp], Sp = Index, Sp + 1
-							StNode[Sp], StI[Sp], Pushed = S, if St == DEFERRED then 0 else SRC1, true
+							StackIndices[StackPointer], StackPointer = Index, StackPointer + 1
+							StackNodes[StackPointer], StackIndices[StackPointer], Pushed =
+								S, if St == DEFERRED then 0 else SRC1, true
 							break
 						end
 					else
 						if St == STALE or (Stale and (St ~= ERRORED or (S[OBSERVERS] and Sh > HeapMin))) then
 							const SLive = IsLiveNode(S)
 							if (SLive and (St == DEFERRED or St >= STALE or Sh > HeapMin)) or (not SLive and S[FN]) then
-								StI[Sp], Sp = if St == STALE then 0 else -Index, Sp + 1
-								StNode[Sp], StI[Sp], Pushed = S, InitSlot(S), true
+								StackIndices[StackPointer], StackPointer =
+									if St == STALE then 0 else -Index, StackPointer + 1
+								StackNodes[StackPointer], StackIndices[StackPointer], Pushed = S, InitSlot(S), true
 								break
 							elseif SLive and St ~= ERRORED then
 								S[STAMP] = Sh + LIVE_BASE
@@ -1533,31 +1607,33 @@ do
 				end
 			end
 			if not Pushed then
-				StNode[Sp], Sp = nil, Sp - 1
-				if Sp == 0 then
-					CurNode = PNode
+				StackNodes[StackPointer], StackPointer = nil, StackPointer - 1
+				if StackPointer == 0 then
+					TrackingNode = PNode
 				end
 				if NodeLocal[FN] then
 					const St = NodeLocal[STAMP]
 					if Index == 0 or (IsLive and St <= 0 and St >= STALE) or (not IsLive and Dirty) then
 						RunComputed(NodeLocal)
 					elseif St ~= ERRORED then
-						NodeLocal[STAMP] = if IsLive and NodeLocal[HEIGHT] <= HeapMin then NodeLocal[HEIGHT] + LIVE_BASE else Epoch
+						NodeLocal[STAMP] = if IsLive and NodeLocal[HEIGHT] <= HeapMin
+							then NodeLocal[HEIGHT] + LIVE_BASE
+							else Epoch
 					end
 				end
 			end
 		end
-		PullPoolBusy, CurNode = WasBusy, PNode
+		PullPoolBusy, TrackingNode = WasBusy, PNode
 	end
 end
 
 @native
 const function Guarded(F: (any) -> (), NodeLocal: any, Check: number?, RPullSelf: any, RLivePull: boolean?)
 	const PNode, PIdx, PNew, PRun, PEval, PRunning, POuterEp =
-		CurNode, CurIdx, CurNew, CurRun, EvalNode, RunningEffect, OuterEpoch
+		TrackingNode, TrackingIndex, NewDependencies, TrackingRun, EvaluatingNode, RunningEffect, OuterEpoch
 	const HadEffFrame = PRunning ~= NoEffect and NestedRunning > 0 and ActiveEffects[PRunning] ~= nil
 	const CurPullSelf, CurLivePull, HadExtra, PCtx, POwner, PSet, WasPullBusy =
-		PullSelfNode, LivePull, OwnExtra, CurCtx, CurOwner, OwnerSet, PullPoolBusy
+		PullSelfNode, LivePull, OwnExtra, ActiveContext, ActiveOwner, OwnerSet, PullPoolBusy
 	local Succeeded, Failure = pcall(F, NodeLocal)
 	if Succeeded then
 		return
@@ -1566,8 +1642,8 @@ const function Guarded(F: (any) -> (), NodeLocal: any, Check: number?, RPullSelf
 		PullPoolBusy = false
 		table.clear(PullPoolNode)
 	end
-	const E, Idx, New = EvalNode, CurIdx, CurNew
-	CurNode, CurIdx, CurNew, CurRun, EvalNode, RunningEffect, CurChildren =
+	const E, SourceIndex, New = EvaluatingNode, TrackingIndex, NewDependencies
+	TrackingNode, TrackingIndex, NewDependencies, TrackingRun, EvaluatingNode, RunningEffect, ActiveChildren =
 		PNode, PIdx, PNew, PRun, PEval, PRunning, nil
 	const Pushed = if not HadEffFrame
 			and PRunning ~= nil
@@ -1582,10 +1658,10 @@ const function Guarded(F: (any) -> (), NodeLocal: any, Check: number?, RPullSelf
 		end
 	end
 	SetCtx(if HadExtra then PCtx else nil)
-	CurOwner, OwnerSet, OwnExtra, PullSelfNode, LivePull =
-		if HadExtra then POwner else CurOwner, if HadExtra then PSet else false, HadExtra, nil, false
+	ActiveOwner, OwnerSet, OwnExtra, PullSelfNode, LivePull =
+		if HadExtra then POwner else ActiveOwner, if HadExtra then PSet else false, HadExtra, nil, false
 	if E ~= PEval and E then
-		FinishErrored(E, Idx, New, Failure, CurPullSelf == E)
+		FinishErrored(E, SourceIndex, New, Failure, CurPullSelf == E)
 	end
 	const St = E and E[STAMP]
 	if Check and Check < 64 and E ~= NodeLocal and (St == STALE or St == ERRORED) and NodeLocal[FN] then
@@ -1612,11 +1688,11 @@ end
 const function Pull(NodeLocal: any, ForSelf: boolean?)
 	const St, PLivePull, PPullSelf, LiveLocal = NodeLocal[STAMP], LivePull, PullSelfNode, NodeLocal[OBSERVERS]
 	LivePull = ForSelf == true
-		and (PLivePull or (CurNode ~= nil and (CurNode[HEIGHT] == INF or CurNode[OBSERVERS] ~= false)))
+		and (PLivePull or (TrackingNode ~= nil and (TrackingNode[HEIGHT] == INF or TrackingNode[OBSERVERS] ~= false)))
 	PullSelfNode = if ForSelf then NodeLocal else nil
 	local Callback: ((any) -> ())? = nil
 	if St == ERRORED and NodeLocal[FN] then
-		if LiveLocal and not Flushing and CurNode == nil and EvalNode == nil then
+		if LiveLocal and not Flushing and TrackingNode == nil and EvaluatingNode == nil then
 			NodeLocal[STAMP], Callback = 0, PullGraph
 		else
 			if LiveLocal and NodeLocal[HEIGHT] > HeapMin then
@@ -1630,7 +1706,11 @@ const function Pull(NodeLocal: any, ForSelf: boolean?)
 		end
 	elseif (St == 0 and not LiveLocal) or (LiveLocal and St == DEFERRED) then
 		Callback = RunComputed
-	elseif St == 0 or (LiveLocal and (St >= STALE or NodeLocal[HEIGHT] > HeapMin)) or (not LiveLocal and NodeLocal[FN]) then
+	elseif
+		St == 0
+		or (LiveLocal and (St >= STALE or NodeLocal[HEIGHT] > HeapMin))
+		or (not LiveLocal and NodeLocal[FN])
+	then
 		Callback = PullGraph
 	elseif LiveLocal then
 		NodeLocal[STAMP] = NodeLocal[HEIGHT] + LIVE_BASE
@@ -1666,7 +1746,7 @@ end
 @native
 const function RestoreExec(
 	Count: any,
-	Idx: number,
+	SourceIndex: number,
 	New: any,
 	Run: number,
 	Ev: any,
@@ -1677,7 +1757,8 @@ const function RestoreExec(
 	Lp: boolean,
 	ContextValue: any
 )
-	CurNode, CurIdx, CurNew, CurRun, EvalNode, CurOwner, OwnerSet, CurChildren = Count, Idx, New, Run, Ev, Ow, Set, Ch
+	TrackingNode, TrackingIndex, NewDependencies, TrackingRun, EvaluatingNode, ActiveOwner, OwnerSet, ActiveChildren =
+		Count, SourceIndex, New, Run, Ev, Ow, Set, Ch
 	PullSelfNode, LivePull, OwnExtra = Ps, Lp, Set or ContextValue ~= nil
 end
 @native
@@ -1706,12 +1787,13 @@ const function ExecEffect(E: any, IsSync: boolean): (boolean, any)
 			return true, nil
 		end
 	end
-	const PNode, PIdx, PNew, PRun, PEval, PCtx = CurNode, CurIdx, CurNew, CurRun, EvalNode, CurCtx
-	const PPullSelf, PLivePull, POwner, PSet, PCh = PullSelfNode, LivePull, CurOwner, OwnerSet, CurChildren
-	const PRunning, PSelf, PEffEpoch = RunningEffect, SelfWritten, EffEpoch
+	const PNode, PIdx, PNew, PRun, PEval, PCtx =
+		TrackingNode, TrackingIndex, NewDependencies, TrackingRun, EvaluatingNode, ActiveContext
+	const PPullSelf, PLivePull, POwner, PSet, PCh = PullSelfNode, LivePull, ActiveOwner, OwnerSet, ActiveChildren
+	const PRunning, PSelf, PEffEpoch = RunningEffect, SelfWritten, EffectEpoch
 	OwnerSet = false
 	if IsSync then
-		CurOwner = nil
+		ActiveOwner = nil
 	else
 		PullSelfNode, LivePull = nil, false
 		if E[E_CHILDREN] then
@@ -1725,17 +1807,17 @@ const function ExecEffect(E: any, IsSync: boolean): (boolean, any)
 	const OuterFrame = if not IsSync and PRunning ~= NoEffect
 		then PushOuterEffect(PRunning, PIdx, PNew, PRun, PEval == nil or PEval == PRunning, PEffEpoch, false)
 		else nil
-	E[STAMP], EvalNode = INF, E
+	E[STAMP], EvaluatingNode = INF, E
 	if not IsSync then
 		SetCtx(if HasEffContext then E.Ctx else nil)
-		EffEpoch = if HeapMin == INF and not SlowCommit then Epoch else -1
+		EffectEpoch = if HeapMin == INF and not SlowCommit then Epoch else -1
 	end
-	OwnExtra, RunningEffect, SelfWritten, CurNode, CurIdx, CurNew, CurRun, CurChildren =
-		CurCtx ~= nil, if IsSync then NoEffect else E, nil, E, E_SRC1, nil, -1, nil
+	OwnExtra, RunningEffect, SelfWritten, TrackingNode, TrackingIndex, NewDependencies, TrackingRun, ActiveChildren =
+		ActiveContext ~= nil, if IsSync then NoEffect else E, nil, E, E_SRC1, nil, -1, nil
 	const Succeeded, Failure = pcall(E[E_FN])
-	const Idx, NewList, WasSelf = CurIdx, CurNew, SelfWritten == E
+	const SourceIndex, NewList, WasSelf = TrackingIndex, NewDependencies, SelfWritten == E
 	SetCtx(PCtx)
-	EffEpoch, RunningEffect = PEffEpoch, PRunning
+	EffectEpoch, RunningEffect = PEffEpoch, PRunning
 	if OuterFrame ~= nil and PopOuterEffect(PRunning, OuterFrame) then
 		Requeue(PRunning)
 	end
@@ -1761,21 +1843,21 @@ const function ExecEffect(E: any, IsSync: boolean): (boolean, any)
 	end
 	if IsSync then
 		RestoreExec(PNode, PIdx, PNew, PRun, PEval, POwner, PSet, PCh, PPullSelf, PLivePull, PCtx)
-		if not E[E_FN] or (Idx == E_SRC1 and NewList == nil and E[E_CHILDREN] == false) then
+		if not E[E_FN] or (SourceIndex == E_SRC1 and NewList == nil and E[E_CHILDREN] == false) then
 			E[E_FN] = nil
 			return true, nil
-		elseif Idx == E_SRC1 and NewList == nil then
+		elseif SourceIndex == E_SRC1 and NewList == nil then
 			return true, E
 		end
 	elseif WasSelf and E[E_FN] then
 		Requeue(E)
 	end
 	const Last = E[E_NSRC]
-	if E[E_FN] and (IsSync or Idx ~= Last) then
+	if E[E_FN] and (IsSync or SourceIndex ~= Last) then
 		if not IsSync then
-			CurIdx, CurNew = Last, nil
+			TrackingIndex, NewDependencies = Last, nil
 		end
-		ReconcileLocal(E, E_NSRC, Last, if NewList then NewList[1] else Idx, NewList, true)
+		ReconcileLocal(E, E_NSRC, Last, if NewList then NewList[1] else SourceIndex, NewList, true)
 	end
 	if IsSync then
 		if WasSelf and E[E_FN] then
@@ -1798,8 +1880,8 @@ end
 @native
 const function SyncEffect(Callback: () -> ()): (boolean, any)
 	const Count: any = { Callback, INF, INF, E_SRC1, false, nil, nil }
-	if CurCtx ~= nil then
-		Count.Ctx, HasEffContext = CurCtx, true
+	if ActiveContext ~= nil then
+		Count.Ctx, HasEffContext = ActiveContext, true
 	end
 	return ExecEffect(Count, true)
 end
@@ -1841,17 +1923,24 @@ do
 		return CheckDeferOrDispose(NodeLocal, Obs0, nil)
 	end
 	@native
-	const function StabilizeReconcile(NodeLocal: any, Idx: number, Last: number): boolean
-		const NewList = CurNew
-		CurIdx, CurNew = Last, nil
+	const function StabilizeReconcile(NodeLocal: any, SourceIndex: number, Last: number): boolean
+		const NewList = NewDependencies
+		TrackingIndex, NewDependencies = Last, nil
 		if not SlowCommit and NodeLocal[FN] then
-			ReconcileLocal(NodeLocal, NSRC, Last, if NewList then NewList[1] else Idx, NewList, NodeLocal[OBSERVERS] ~= false)
+			ReconcileLocal(
+				NodeLocal,
+				NSRC,
+				Last,
+				if NewList then NewList[1] else SourceIndex,
+				NewList,
+				NodeLocal[OBSERVERS] ~= false
+			)
 			if not NodeLocal[FN] then
-				CurNode = nil
+				TrackingNode = nil
 				return false
 			end
-		elseif not ReconcileComputed(NodeLocal, Idx, Last, NewList) then
-			CurNode = nil
+		elseif not ReconcileComputed(NodeLocal, SourceIndex, Last, NewList) then
+			TrackingNode = nil
 			return false
 		end
 		if NodeLocal[STAMP] ~= 0 then
@@ -1860,11 +1949,11 @@ do
 		return true
 	end
 	@native
-	const function FanoutObservers(Obs: any)
+	const function FanoutObservers(ObserverCount: any)
 		const Hp, Q = Heap, Queue
 		local Qt, HMax = QueueTail, HeapMax
-		for Index = OBS1, Obs[1] do
-			const O = Obs[Index]
+		for Index = OBS1, ObserverCount[1] do
+			const O = ObserverCount[Index]
 			if O[STAMP] ~= 0 then
 				O[STAMP] = 0
 				const OH = O[HEIGHT]
@@ -1888,7 +1977,7 @@ do
 	@native
 	function Stabilize()
 		const Hp, Q, HasNested = Heap, Queue, NestedRunning > 0
-		CurNew, CurChildren = nil, nil
+		NewDependencies, ActiveChildren = nil, nil
 		local H = HeapMin
 		while H <= HeapMax do
 			local NodeLocal = Hp[H]
@@ -1918,18 +2007,22 @@ do
 						Insert(NodeLocal)
 					else
 						local Obs0 = NodeLocal[OBSERVERS]
-						if Obs0 and NodeLocal[CHILDREN] ~= false and not CheckObsDeferred(NodeLocal, Obs0, NodeLocal[CHILDREN]) then
+						if
+							Obs0
+							and NodeLocal[CHILDREN] ~= false
+							and not CheckObsDeferred(NodeLocal, Obs0, NodeLocal[CHILDREN])
+						then
 							Obs0 = nil
 						end
 						if Obs0 then
 							while true do
 								NodeLocal[STAMP] = LMax
-								CurRun = -1
-								CurNode, CurIdx = NodeLocal, SRC1
+								TrackingRun = -1
+								TrackingNode, TrackingIndex = NodeLocal, SRC1
 								const Old = NodeLocal[VALUE]
 								const New = NodeLocal[FN](Old)
-								const Idx, Last = CurIdx, NodeLocal[NSRC]
-								if Idx ~= Last and not StabilizeReconcile(NodeLocal, Idx, Last) then
+								const SourceIndex, Last = TrackingIndex, NodeLocal[NSRC]
+								if SourceIndex ~= Last and not StabilizeReconcile(NodeLocal, SourceIndex, Last) then
 									break
 								end
 								if
@@ -1940,7 +2033,7 @@ do
 										if New == SAME_VALUE then
 											CommitComputedSlow(NodeLocal, New, Old, NodeLocal[OBSERVERS], false, false)
 											break
-										elseif NFailed > 0 then
+										elseif FailedCount > 0 then
 											Unfail(NodeLocal)
 										end
 									end
@@ -1949,20 +2042,20 @@ do
 									if HasNested and Epoch ~= OuterEpoch then
 										ScanOuterEffects(NodeLocal, nil, true)
 									end
-									const Obs = NodeLocal[OBSERVERS]
-									if Obs then
-										const Oh = Obs[HEIGHT]
+									const ObserverCount = NodeLocal[OBSERVERS]
+									if ObserverCount then
+										const Oh = ObserverCount[HEIGHT]
 										if Oh then
-											if Obs[STAMP] ~= 0 then
+											if ObserverCount[STAMP] ~= 0 then
 												if Oh == INF then
-													if HasNested and ActiveEffects[Obs] ~= nil then
-														ScanOuterEffects(NodeLocal, Obs, true)
+													if HasNested and ActiveEffects[ObserverCount] ~= nil then
+														ScanOuterEffects(NodeLocal, ObserverCount, true)
 													else
-														Obs[STAMP] = 0
+														ObserverCount[STAMP] = 0
 														const Qt = QueueTail + 1
-														QueueTail, Q[Qt] = Qt, Obs
+														QueueTail, Q[Qt] = Qt, ObserverCount
 													end
-												elseif Oh <= HeapMin and Obs[CHILDREN] == false then
+												elseif Oh <= HeapMin and ObserverCount[CHILDREN] == false then
 													H = Oh
 													const Nhp = Hp[Oh]
 													if Nhp then
@@ -1973,13 +2066,13 @@ do
 													end
 													LMax = Oh + LIVE_BASE
 													LiveMax = LMax
-													NodeLocal = Obs
+													NodeLocal = ObserverCount
 													continue
 												else
-													Obs[STAMP] = 0
-													if not Obs[NEXT] then
-														Obs[NEXT] = Hp[Oh] or true
-														Hp[Oh] = Obs
+													ObserverCount[STAMP] = 0
+													if not ObserverCount[NEXT] then
+														ObserverCount[NEXT] = Hp[Oh] or true
+														Hp[Oh] = ObserverCount
 														if Oh > HeapMax then
 															HeapMax = Oh
 														end
@@ -1987,9 +2080,9 @@ do
 												end
 											end
 										elseif HasNested then
-											NotifyObservers(Obs, NodeLocal)
+											NotifyObservers(ObserverCount, NodeLocal)
 										else
-											FanoutObservers(Obs)
+											FanoutObservers(ObserverCount)
 										end
 									end
 								elseif SlowCommit then
@@ -2015,7 +2108,7 @@ do
 				end
 			until false
 		end
-		CurNode, HeapMin, LiveMax, HeapMax = nil, INF, LIVE_MAX_IDLE, 0
+		TrackingNode, HeapMin, LiveMax, HeapMax = nil, INF, LIVE_MAX_IDLE, 0
 	end
 end
 
@@ -2036,8 +2129,8 @@ do
 		Counted, AnyReruns = Tail, true
 	end
 	@native
-	const function ReconcileEffectDeps(E: any, Idx: number, Last: number)
-		if Idx == Last + 2 and not HasHooks and E[E_FN] then
+	const function ReconcileEffectDeps(E: any, SourceIndex: number, Last: number)
+		if SourceIndex == Last + 2 and not HasHooks and E[E_FN] then
 			const S = E[Last]
 			if not S[HEIGHT] then
 				const N0 = S[OBSERVERS]
@@ -2047,30 +2140,30 @@ do
 				else
 					E[Last + 1] = 0
 				end
-				E[E_NSRC] = Idx
+				E[E_NSRC] = SourceIndex
 				return
 			elseif S[OBSERVERS] == false then
 				if GoLive(S, E) then
-					E[Last + 1], E[E_NSRC] = OBS1, Idx
+					E[Last + 1], E[E_NSRC] = OBS1, SourceIndex
 					return
 				end
 			else
 				const Back = Subscribe(S, E)
 				if Back >= 0 then
-					E[Last + 1], E[E_NSRC] = Back, Idx
+					E[Last + 1], E[E_NSRC] = Back, SourceIndex
 					return
 				end
 			end
-			CurNode, RunningEffect, EvalNode, CurIdx, CurNew = nil, NoEffect, E, Last, nil
-			ReconcileLocal(E, E_NSRC, Last, Idx, nil, true)
+			TrackingNode, RunningEffect, EvaluatingNode, TrackingIndex, NewDependencies = nil, NoEffect, E, Last, nil
+			ReconcileLocal(E, E_NSRC, Last, SourceIndex, nil, true)
 			return
 		end
-		const NewList = CurNew
-		CurNode, RunningEffect, EvalNode, CurIdx, CurNew = nil, NoEffect, E, Last, nil
+		const NewList = NewDependencies
+		TrackingNode, RunningEffect, EvaluatingNode, TrackingIndex, NewDependencies = nil, NoEffect, E, Last, nil
 		if E[E_FN] then
-			ReconcileLocal(E, E_NSRC, Last, if NewList then NewList[1] else Idx, NewList, true)
+			ReconcileLocal(E, E_NSRC, Last, if NewList then NewList[1] else SourceIndex, NewList, true)
 		end
-		EvalNode = nil
+		EvaluatingNode = nil
 		if not E[E_FN] then
 			Reap(E)
 		end
@@ -2089,7 +2182,7 @@ do
 			if Passes > GUARD_PASSES then
 				Guard(Tail)
 			end
-			CurNew, CurChildren, EffEpoch = nil, nil, if not SlowCommit then Epoch else -1
+			NewDependencies, ActiveChildren, EffectEpoch = nil, nil, if not SlowCommit then Epoch else -1
 			const Q = Queue
 			for Index = Qh, Tail do
 				const E = Q[Index]
@@ -2108,9 +2201,9 @@ do
 					end
 				end
 				const Callback: () -> () = E[E_FN]
-				E[STAMP], CurRun, RunningEffect, CurNode, CurIdx = INF, -1, E, E, E_SRC1
-				if HasEffContext and E.Ctx ~= CurCtx then
-					const BaseCtx = CurCtx
+				E[STAMP], TrackingRun, RunningEffect, TrackingNode, TrackingIndex = INF, -1, E, E, E_SRC1
+				if HasEffContext and E.Ctx ~= ActiveContext then
+					const BaseCtx = ActiveContext
 					SetCtx(E.Ctx)
 					OwnExtra = E.Ctx ~= nil
 					Callback()
@@ -2119,28 +2212,28 @@ do
 				else
 					Callback()
 				end
-				const Idx, Last = CurIdx, E[E_NSRC]
+				const SourceIndex, Last = TrackingIndex, E[E_NSRC]
 				if SelfWritten == E then
 					SelfWritten = nil
 					if E[E_FN] then
 						Requeue(E)
 					end
 				end
-				if Idx ~= Last then
-					ReconcileEffectDeps(E, Idx, Last)
+				if SourceIndex ~= Last then
+					ReconcileEffectDeps(E, SourceIndex, Last)
 				end
 				if HeapMin ~= INF then
 					break
 				end
 			end
-			CurNode, RunningEffect = nil, NoEffect
+			TrackingNode, RunningEffect = nil, NoEffect
 			if QueueHead > QueueTail then
 				if QueueTail > 16384 then
-					Queue, QueueCap = {}, 0
+					Queue, QueueCapacity = {}, 0
 				elseif QueueHead == 2 and QueueTail == 1 then
 					Q[1] = nil
 				else
-					QueueCap = math.max(QueueCap, QueueTail)
+					QueueCapacity = math.max(QueueCapacity, QueueTail)
 					table.clear(Q)
 				end
 				QueueHead, QueueTail, Counted = 1, 0, 0
@@ -2161,12 +2254,13 @@ do
 				PullPoolBusy = false
 				table.clear(PullPoolNode)
 			end
-			const E, RawErr, Idx = CurNode or EvalNode, RawError, CurIdx
-			CurNode, EvalNode, RawError, CurChildren, OwnExtra, RunningEffect = nil, nil, nil, nil, false, NoEffect
+			const E, RawErr, SourceIndex = TrackingNode or EvaluatingNode, RawError, TrackingIndex
+			TrackingNode, EvaluatingNode, RawError, ActiveChildren, OwnExtra, RunningEffect =
+				nil, nil, nil, nil, false, NoEffect
 			SetCtx(nil)
 			if E then
-				FinishErrored(E, Idx, CurNew, RawErr)
-				CurNew = nil
+				FinishErrored(E, SourceIndex, NewDependencies, RawErr)
+				NewDependencies = nil
 				const H = E[HEIGHT]
 				if (H == INF and E[E_FN]) or (H and H ~= SCOPE and E[FN] and not E[OBSERVERS]) then
 					Warn(`[Interfacer] suppressed effect error:\n{Failure}`)
@@ -2181,19 +2275,20 @@ do
 		table.clear(Reruns)
 		table.clear(Cycles)
 		AnyReruns = false
-		if CompRunActive then
-			table.clear(CompRuns)
-			CompRunActive = false
+		if ComputedRunActive then
+			table.clear(ComputedRuns)
+			ComputedRunActive = false
 		end
 	end
 	const function FlushSlow()
-		const BaseCtx, PNode, PIdx, PNew, PRun, PEval = CurCtx, CurNode, CurIdx, CurNew, CurRun, EvalNode
+		const BaseCtx, PNode, PIdx, PNew, PRun, PEval =
+			ActiveContext, TrackingNode, TrackingIndex, NewDependencies, TrackingRun, EvaluatingNode
 		const PPullSelf, PLivePull, PRunning, PSelf, PEffEpoch, PSet =
-			PullSelfNode, LivePull, RunningEffect, SelfWritten, EffEpoch, OwnerSet
+			PullSelfNode, LivePull, RunningEffect, SelfWritten, EffectEpoch, OwnerSet
 		const OuterFrame = if PRunning ~= NoEffect
 			then PushOuterEffect(PRunning, PIdx, PNew, PRun, PEval == nil or PEval == PRunning, PEffEpoch, false)
 			else nil
-		CurNode, EvalNode, OwnerSet, CurChildren, PullSelfNode, LivePull, EffEpoch, RunningEffect, SelfWritten, OwnExtra =
+		TrackingNode, EvaluatingNode, OwnerSet, ActiveChildren, PullSelfNode, LivePull, EffectEpoch, RunningEffect, SelfWritten, OwnExtra =
 			nil, nil, false, nil, nil, false, -1, NoEffect, nil, false
 		if BaseCtx ~= nil then
 			SetCtx(nil)
@@ -2208,7 +2303,7 @@ do
 		end
 		Passes = 0
 		const OuterWritten = if OuterFrame ~= nil then PopOuterEffect(PRunning, OuterFrame) else false
-		EffEpoch, CurNode, CurIdx, CurNew, CurRun, EvalNode, CurChildren, PullSelfNode, LivePull =
+		EffectEpoch, TrackingNode, TrackingIndex, NewDependencies, TrackingRun, EvaluatingNode, ActiveChildren, PullSelfNode, LivePull =
 			PEffEpoch, PNode, PIdx, PNew, PRun, PEval, nil, PPullSelf, PLivePull
 		SetCtx(BaseCtx)
 		RunningEffect, SelfWritten, OwnerSet, OwnExtra =
@@ -2223,7 +2318,7 @@ do
 	end
 	const function FlushRecoverFast(Failure: any, PIdx: number, PNew: any, PRun: number)
 		const OkFlush, FlushErr = pcall(Recover, Failure)
-		CurIdx, CurNew, CurRun, Passes = PIdx, PNew, PRun, 0
+		TrackingIndex, NewDependencies, TrackingRun, Passes = PIdx, PNew, PRun, 0
 		if AnyReruns then
 			ClearReruns()
 		end
@@ -2242,20 +2337,20 @@ do
 		end
 		Flushing = true
 		if
-			CurNode == nil
-			and EvalNode == nil
+			TrackingNode == nil
+			and EvaluatingNode == nil
 			and RunningEffect == nil
 			and not OwnExtra
 			and not LivePull
 			and PullSelfNode == nil
 		then
-			const PIdx, PNew, PRun = CurIdx, CurNew, CurRun
+			const PIdx, PNew, PRun = TrackingIndex, NewDependencies, TrackingRun
 			const Succeeded, Failure = (xpcall :: (any, any) -> (boolean, any))(Drain, DrainTraceback)
 			if not Succeeded then
 				FlushRecoverFast(Failure, PIdx, PNew, PRun)
 				return
 			end
-			CurIdx, CurNew, CurRun, Passes = PIdx, PNew, PRun, 0
+			TrackingIndex, NewDependencies, TrackingRun, Passes = PIdx, PNew, PRun, 0
 			if AnyReruns then
 				ClearReruns()
 			end
@@ -2284,24 +2379,24 @@ local AttachChild: (node: any) -> ()
 do
 	@native
 	const function AttachSlow(NodeLocal: any, ...: any)
-		const O = if OwnExtra then CurrentOwner() else (CurNode or CurOwner)
+		const O = if OwnExtra then CurrentOwner() else (TrackingNode or ActiveOwner)
 		if O then
 			const C = ChildrenOf(O)
 			const Count = C[1] + 1
 			C[1], C[Count] = Count, NodeLocal
-			if not OwnExtra and CurNode == nil and not Flushing and O[HEIGHT] == SCOPE then
-				CurChildren = C
+			if not OwnExtra and TrackingNode == nil and not Flushing and O[HEIGHT] == SCOPE then
+				ActiveChildren = C
 			end
 		end
-		if OwnExtra and CurCtx ~= nil then
-			const ContextValue, H = CurCtx, NodeLocal[HEIGHT]
+		if OwnExtra and ActiveContext ~= nil then
+			const ContextValue, H = ActiveContext, NodeLocal[HEIGHT]
 			NodeLocal.Ctx = ContextValue
 			if H == INF then
 				HasEffContext = true
 			elseif H and H ~= SCOPE then
 				const Callback = NodeLocal[FN]
 				NodeLocal[FN] = function(Previous: any)
-					const P, Pe = CurCtx, OwnExtra
+					const P, Pe = ActiveContext, OwnExtra
 					SetCtx(ContextValue)
 					OwnExtra = true
 					const V = Callback(Previous)
@@ -2314,11 +2409,11 @@ do
 	end
 	@native
 	function AttachChild(NodeLocal: any)
-		const C = CurChildren
+		const C = ActiveChildren
 		if C then
 			const Count = C[1] + 1
 			C[1], C[Count] = Count, NodeLocal
-		elseif OwnExtra or CurNode or CurOwner then
+		elseif OwnExtra or TrackingNode or ActiveOwner then
 			AttachSlow(NodeLocal)
 		end
 	end
@@ -2328,7 +2423,7 @@ local Track: (node: any) -> boolean
 do
 	local StampedRun, StampedTo = 0, 0
 	@native
-	const function TrackSlow(NodeLocal: any, RLocal: any, Run: number, New: any, Idx: number, ...: any): boolean
+	const function TrackSlow(NodeLocal: any, RLocal: any, Run: number, New: any, SourceIndex: number, ...: any): boolean
 		if New then
 			if StampedRun ~= Run then
 				StampedRun = Run
@@ -2349,29 +2444,29 @@ do
 		end
 		local St = StampedTo
 		if StampedRun ~= Run then
-			StampedRun, St = Run, if Idx < SRC1 or RLocal[HEIGHT] == INF then E_SRC1 else SRC1
+			StampedRun, St = Run, if SourceIndex < SRC1 or RLocal[HEIGHT] == INF then E_SRC1 else SRC1
 		end
-		if St < Idx then
-			for Index = St, Idx - 2, 2 do
+		if St < SourceIndex then
+			for Index = St, SourceIndex - 2, 2 do
 				RLocal[Index][SEEN] = Run
 			end
 			if NodeLocal[SEEN] == Run then
-				StampedTo = Idx
+				StampedTo = SourceIndex
 				return false
 			end
 		end
-		NodeLocal[SEEN], StampedTo, CurIdx = Run, Idx, DIVERGED
+		NodeLocal[SEEN], StampedTo, TrackingIndex = Run, SourceIndex, DIVERGED
 		const F = FreeNew
 		if F then
-			FreeNew, F[1], F[2], F[3], CurNew = nil, Idx, 3, NodeLocal, F
+			FreeNew, F[1], F[2], F[3], NewDependencies = nil, SourceIndex, 3, NodeLocal, F
 		else
-			CurNew = { Idx, 3, NodeLocal }
+			NewDependencies = { SourceIndex, 3, NodeLocal }
 		end
 		return true
 	end
 	@native
 	function Track(NodeLocal: any): boolean
-		const RLocal = CurNode
+		const RLocal = TrackingNode
 		if NodeLocal[OBSERVERS] == nil then
 			return false
 		elseif NodeLocal == RLocal then
@@ -2380,37 +2475,42 @@ do
 			end
 			return false
 		end
-		const Idx = CurIdx
-		if Idx ~= DIVERGED and RLocal[Idx] == nil and (Idx == E_SRC1 or Idx == SRC1) then
-			RLocal[Idx], RLocal[Idx + 1], CurIdx = NodeLocal, 0, Idx + 2
+		const SourceIndex = TrackingIndex
+		if
+			SourceIndex ~= DIVERGED
+			and RLocal[SourceIndex] == nil
+			and (SourceIndex == E_SRC1 or SourceIndex == SRC1)
+		then
+			RLocal[SourceIndex], RLocal[SourceIndex + 1], TrackingIndex = NodeLocal, 0, SourceIndex + 2
 			return true
 		end
-		local Run = CurRun
+		local Run = TrackingRun
 		if Run <= 0 then
 			Run = RunId + 1
-			RunId, CurRun = Run, Run
+			RunId, TrackingRun = Run, Run
 		end
-		const New = CurNew
-		if not New and RLocal[Idx] == nil then
+		const New = NewDependencies
+		if not New and RLocal[SourceIndex] == nil then
 			local St = StampedTo
 			if StampedRun ~= Run then
-				StampedRun, St = Run, if Idx < SRC1 or RLocal[HEIGHT] == INF then E_SRC1 else SRC1
+				StampedRun, St = Run, if SourceIndex < SRC1 or RLocal[HEIGHT] == INF then E_SRC1 else SRC1
 			end
-			if St < Idx then
-				for Index = St, Idx - 2, 2 do
+			if St < SourceIndex then
+				for Index = St, SourceIndex - 2, 2 do
 					RLocal[Index][SEEN] = Run
 				end
 				if NodeLocal[SEEN] == Run then
-					StampedTo = Idx
-					RLocal[Idx] = false
-					RLocal[Idx] = nil
+					StampedTo = SourceIndex
+					RLocal[SourceIndex] = false
+					RLocal[SourceIndex] = nil
 					return false
 				end
 			end
-			NodeLocal[SEEN], RLocal[Idx], RLocal[Idx + 1], CurIdx, StampedTo = Run, NodeLocal, 0, Idx + 2, Idx + 2
+			NodeLocal[SEEN], RLocal[SourceIndex], RLocal[SourceIndex + 1], TrackingIndex, StampedTo =
+				Run, NodeLocal, 0, SourceIndex + 2, SourceIndex + 2
 			return true
 		end
-		return TrackSlow(NodeLocal, RLocal, Run, New, Idx)
+		return TrackSlow(NodeLocal, RLocal, Run, New, SourceIndex)
 	end
 end
 
@@ -2420,9 +2520,14 @@ end
 const function MemoSlow(Count: any, TrackMode: number, ...: any): any
 	local ForSelf = TrackMode == 1
 	if TrackMode == 2 then
-		const RLocal, Idx = CurNode, CurIdx
-		if (Idx == SRC1 or Idx == E_SRC1) and Count[OBSERVERS] ~= nil and Count ~= RLocal and RLocal[Idx] == nil then
-			RLocal[Idx], RLocal[Idx + 1], CurIdx, ForSelf = Count, 0, Idx + 2, true
+		const RLocal, SourceIndex = TrackingNode, TrackingIndex
+		if
+			(SourceIndex == SRC1 or SourceIndex == E_SRC1)
+			and Count[OBSERVERS] ~= nil
+			and Count ~= RLocal
+			and RLocal[SourceIndex] == nil
+		then
+			RLocal[SourceIndex], RLocal[SourceIndex + 1], TrackingIndex, ForSelf = Count, 0, SourceIndex + 2, true
 		else
 			ForSelf = Track(Count)
 		end
@@ -2446,13 +2551,13 @@ const function PullValue(NodeLocal: any, H: number): any
 end
 @native
 const function GetSignal(NodeLocal: any): any
-	const RLocal = CurNode
+	const RLocal = TrackingNode
 	if RLocal then
-		const Index = CurIdx
+		const Index = TrackingIndex
 		if RLocal[Index] == NodeLocal then
-			CurIdx = Index + 2
+			TrackingIndex = Index + 2
 			return NodeLocal[VALUE]
-		elseif NodeLocal[SEEN] ~= CurRun then
+		elseif NodeLocal[SEEN] ~= TrackingRun then
 			Track(NodeLocal)
 		end
 	end
@@ -2460,14 +2565,14 @@ const function GetSignal(NodeLocal: any): any
 end
 @native
 const function GetMemo(NodeLocal: any): any
-	const RLocal = CurNode
+	const RLocal = TrackingNode
 	if RLocal then
-		const Index = CurIdx
+		const Index = TrackingIndex
 		if RLocal[Index] == NodeLocal then
-			CurIdx = Index + 2
+			TrackingIndex = Index + 2
 			const St = NodeLocal[STAMP]
 			return if St <= LiveMax or St == Epoch then NodeLocal[VALUE] else (MemoSlow(NodeLocal, 1))
-		elseif NodeLocal[SEEN] ~= CurRun then
+		elseif NodeLocal[SEEN] ~= TrackingRun then
 			return (MemoSlow(NodeLocal, 2))
 		end
 	end
@@ -2485,7 +2590,10 @@ end
 @native
 const function GetData(NodeLocal: any): any
 	const H = NodeLocal[HEIGHT]
-	return if H == nil then GetSignal(NodeLocal) elseif H ~= INF and H ~= SCOPE then GetMemo(NodeLocal) else PullValue(NodeLocal, H)
+	return if H == nil
+		then GetSignal(NodeLocal)
+		elseif H ~= INF and H ~= SCOPE then GetMemo(NodeLocal)
+		else PullValue(NodeLocal, H)
 end
 @native
 const function PeekData(NodeLocal: any): any
@@ -2494,13 +2602,13 @@ end
 
 @native
 const function CheckEquals(Equals: (any, any) -> boolean, ALocal: any, B: any): boolean
-	const PNode = CurNode
+	const PNode = TrackingNode
 	if PNode == nil then
 		return Equals(ALocal, B)
 	end
-	CurNode = nil
+	TrackingNode = nil
 	const Succeeded, Same = pcall(Equals, ALocal, B)
-	CurNode = PNode
+	TrackingNode = PNode
 	if not Succeeded then
 		error(Same, 0)
 	end
@@ -2515,7 +2623,13 @@ const function SetSignal(NodeLocal: any, ValueLocal: any, Force: boolean?): any
 				return ValueLocal
 			end
 		elseif
-			Previous == ValueLocal or (type(ValueLocal) == "number" and ValueLocal ~= ValueLocal and type(Previous) == "number" and Previous ~= Previous)
+			Previous == ValueLocal
+			or (
+				type(ValueLocal) == "number"
+				and ValueLocal ~= ValueLocal
+				and type(Previous) == "number"
+				and Previous ~= Previous
+			)
 		then
 			return ValueLocal
 		end
@@ -2526,7 +2640,7 @@ const function SetSignal(NodeLocal: any, ValueLocal: any, Force: boolean?): any
 	end
 	const Ep = Epoch + 1
 	NodeLocal[VALUE], Epoch, NodeLocal[SIG_CHANGED] = ValueLocal, Ep, Ep
-	if not CurNode and not RunningEffect then
+	if not TrackingNode and not RunningEffect then
 		if Count > 0 then
 			const Hp, Q = Heap, Queue
 			if Count == 1 then
@@ -2686,7 +2800,7 @@ const Node: any, SignalMT: any, ComputedMT: any = (function(): (any, any, any)
 				error(`node:update expected a function or nil, got {CompatTypeof(Callback)}`, 2)
 			end
 			const Cur = self:Peek()
-			self:Set(if CurNode ~= nil then Untrack(Callback, Cur) else Callback(Cur))
+			self:Set(if TrackingNode ~= nil then Untrack(Callback, Cur) else Callback(Cur))
 		else
 			UpdateNode(rawget(self, 1))
 		end
@@ -2810,13 +2924,13 @@ const Node: any, SignalMT: any, ComputedMT: any = (function(): (any, any, any)
 	@native
 	const function SignalGet(self: any): any
 		const NodeLocal = rawget(self, 1)
-		const RLocal = CurNode
+		const RLocal = TrackingNode
 		if RLocal then
-			const Index = CurIdx
+			const Index = TrackingIndex
 			if RLocal[Index] == NodeLocal then
-				CurIdx = Index + 2
+				TrackingIndex = Index + 2
 				return NodeLocal[VALUE]
-			elseif NodeLocal[SEEN] ~= CurRun then
+			elseif NodeLocal[SEEN] ~= TrackingRun then
 				Track(NodeLocal)
 			end
 		end
@@ -2826,13 +2940,13 @@ const Node: any, SignalMT: any, ComputedMT: any = (function(): (any, any, any)
 	const function SignalCall(self: any, ValueLocal: any?, Force: boolean?): any
 		const NodeLocal = rawget(self, 1)
 		if ValueLocal == nil and not Force then
-			const RLocal = CurNode
+			const RLocal = TrackingNode
 			if RLocal then
-				const Index = CurIdx
+				const Index = TrackingIndex
 				if RLocal[Index] == NodeLocal then
-					CurIdx = Index + 2
+					TrackingIndex = Index + 2
 					return NodeLocal[VALUE]
-				elseif NodeLocal[SEEN] ~= CurRun then
+				elseif NodeLocal[SEEN] ~= TrackingRun then
 					Track(NodeLocal)
 				end
 			end
@@ -2851,14 +2965,14 @@ const Node: any, SignalMT: any, ComputedMT: any = (function(): (any, any, any)
 	@native
 	const function ComputedGet(self: any): any
 		const NodeLocal = rawget(self, 1)
-		const RLocal = CurNode
+		const RLocal = TrackingNode
 		if RLocal then
-			const Index = CurIdx
+			const Index = TrackingIndex
 			if RLocal[Index] == NodeLocal then
-				CurIdx = Index + 2
+				TrackingIndex = Index + 2
 				const St = NodeLocal[STAMP]
 				return if St <= LiveMax or St == Epoch then NodeLocal[VALUE] else (MemoSlow(NodeLocal, 1))
-			elseif NodeLocal[SEEN] ~= CurRun then
+			elseif NodeLocal[SEEN] ~= TrackingRun then
 				return (MemoSlow(NodeLocal, 2))
 			end
 		end
@@ -2871,14 +2985,14 @@ const Node: any, SignalMT: any, ComputedMT: any = (function(): (any, any, any)
 			error("cannot write to a read-only computed node", 2)
 		end
 		const NodeLocal = rawget(self, 1)
-		const RLocal = CurNode
+		const RLocal = TrackingNode
 		if RLocal then
-			const Index = CurIdx
+			const Index = TrackingIndex
 			if RLocal[Index] == NodeLocal then
-				CurIdx = Index + 2
+				TrackingIndex = Index + 2
 				const St = NodeLocal[STAMP]
 				return if St <= LiveMax or St == Epoch then NodeLocal[VALUE] else (MemoSlow(NodeLocal, 1))
-			elseif NodeLocal[SEEN] ~= CurRun then
+			elseif NodeLocal[SEEN] ~= TrackingRun then
 				return (MemoSlow(NodeLocal, 2))
 			end
 		end
@@ -2905,7 +3019,12 @@ end)()
 @native
 const function IsNodeMT(Metatable: any): boolean
 	return Metatable ~= nil
-		and (Metatable == SignalMT or Metatable == ComputedMT or Metatable == Node or (type(Metatable) == "table" and Metatable.__type == Node))
+		and (
+			Metatable == SignalMT
+			or Metatable == ComputedMT
+			or Metatable == Node
+			or (type(Metatable) == "table" and Metatable.__type == Node)
+		)
 end
 @native
 const function IsNode(Object: unknown): boolean
@@ -2920,14 +3039,14 @@ end
 
 @native
 const function SuspendTracking(): (any, any, boolean, any)
-	const Count, POwner, PSet, PEval = CurNode, CurOwner, OwnerSet, EvalNode
-	CurNode, CurChildren = nil, nil
+	const Count, POwner, PSet, PEval = TrackingNode, ActiveOwner, OwnerSet, EvaluatingNode
+	TrackingNode, ActiveChildren = nil, nil
 	if Count then
 		if PEval == nil and Count ~= RunningEffect then
-			EvalNode = Count
+			EvaluatingNode = Count
 		end
 		if not PSet then
-			CurOwner, OwnerSet, OwnExtra = Count, true, true
+			ActiveOwner, OwnerSet, OwnExtra = Count, true, true
 		end
 	end
 	return Count, POwner, PSet, PEval
@@ -2949,13 +3068,13 @@ const function ReadValue(ObjectLocal: any, Tracked: boolean): any
 			return if Tracked then GetData(rawget(ObjectLocal, 1)) else PeekData(rawget(ObjectLocal, 1))
 		end
 	elseif Kind == "function" then
-		if Tracked or CurNode == nil then
+		if Tracked or TrackingNode == nil then
 			return (ObjectLocal :: () -> any)()
 		end
 		const Count, POwner, PSet, PEval = SuspendTracking()
 		const Succeeded, Result = pcall(ObjectLocal :: () -> any)
-		CurNode, CurChildren, CurOwner, OwnerSet, EvalNode, OwnExtra =
-			Count, nil, POwner, PSet, PEval, PSet or CurCtx ~= nil
+		TrackingNode, ActiveChildren, ActiveOwner, OwnerSet, EvaluatingNode, OwnExtra =
+			Count, nil, POwner, PSet, PEval, PSet or ActiveContext ~= nil
 		if not Succeeded then
 			error(Result, 0)
 		end
@@ -2982,9 +3101,11 @@ end
 const RootOwnerTokens: { [any]: any } = setmetatable({}, { __mode = "kv" })
 @native
 const function GetOwner(): Owner?
-	const O, ContextValue = CurrentOwner(), CurCtx
+	const O, ContextValue = CurrentOwner(), ActiveContext
 	if O ~= nil and O.Ctx ~= ContextValue then
-		const Tokens = if ContextValue ~= nil then (ContextValue.Tokens or setmetatable({}, { __mode = "kv" })) else RootOwnerTokens
+		const Tokens = if ContextValue ~= nil
+			then (ContextValue.Tokens or setmetatable({}, { __mode = "kv" }))
+			else RootOwnerTokens
 		if ContextValue ~= nil then
 			ContextValue.Tokens = Tokens
 		end
@@ -2998,18 +3119,19 @@ Clock._internal.SetOwnerHooks(GetOwner, CleanupLocal)
 
 @native
 const function Suspend(): (boolean, any, any, boolean, any, any, any)
-	const PNode, POwner, PSet, PEval, PCh = CurNode, CurOwner, OwnerSet, EvalNode, CurChildren
+	const PNode, POwner, PSet, PEval, PCh = TrackingNode, ActiveOwner, OwnerSet, EvaluatingNode, ActiveChildren
 	if PNode == nil and POwner == nil and not PSet and PEval == nil and PCh == nil then
 		return false, nil, nil, false, nil, nil, nil
 	end
-	const PCtx = CurCtx
-	CurNode, CurOwner, OwnerSet, OwnExtra, EvalNode, CurChildren = nil, nil, false, PCtx ~= nil, nil, nil
+	const PCtx = ActiveContext
+	TrackingNode, ActiveOwner, OwnerSet, OwnExtra, EvaluatingNode, ActiveChildren =
+		nil, nil, false, PCtx ~= nil, nil, nil
 	return true, PNode, POwner, PSet, PCtx, PEval, PCh
 end
 @native
 const function Restore(Active: boolean, PNode: any, POwner: any, PSet: boolean, PCtx: any, PEval: any, PCh: any)
 	if Active then
-		CurNode, CurOwner, OwnerSet, EvalNode, CurChildren = PNode, POwner, PSet, PEval, PCh
+		TrackingNode, ActiveOwner, OwnerSet, EvaluatingNode, ActiveChildren = PNode, POwner, PSet, PEval, PCh
 		SetCtx(PCtx)
 		OwnExtra = PSet or PCtx ~= nil
 	end
@@ -3043,7 +3165,7 @@ const function WithOwner(NodeLocal: any, Callback: () -> ...any): ...any
 	const Raw: any = if NodeLocal == nil then nil elseif IsNode(NodeLocal) then rawget(NodeLocal, 1) else NodeLocal
 	const IsTok = Raw ~= nil and Raw[HEIGHT] == OWNER_TOKEN
 	local OwnerLocal: node? = if IsTok then Raw.Owner else Raw
-	const PNode, POwner, PSet, PCtx, PEval = CurNode, CurOwner, OwnerSet, CurCtx, EvalNode
+	const PNode, POwner, PSet, PCtx, PEval = TrackingNode, ActiveOwner, OwnerSet, ActiveContext, EvaluatingNode
 	local Root = nil
 	if OwnerLocal then
 		SetCtx(if IsTok then Raw.Ctx else OwnerLocal.Ctx)
@@ -3054,8 +3176,19 @@ const function WithOwner(NodeLocal: any, Callback: () -> ...any): ...any
 	else
 		SetCtx(nil)
 	end
-	CurOwner, OwnerSet, OwnExtra, CurChildren = OwnerLocal, true, true, nil
-	return FinishScoped(PNode, POwner, PSet, PCtx, PEval, nil, "withOwner", OwnerLocal, Root, xpcall(Callback, Traceback))
+	ActiveOwner, OwnerSet, OwnExtra, ActiveChildren = OwnerLocal, true, true, nil
+	return FinishScoped(
+		PNode,
+		POwner,
+		PSet,
+		PCtx,
+		PEval,
+		nil,
+		"withOwner",
+		OwnerLocal,
+		Root,
+		xpcall(Callback, Traceback)
+	)
 end
 @native
 function Untrack<A..., R...>(Callback: (A...) -> R..., ...: A...): R...
@@ -3067,7 +3200,7 @@ function Untrack<A..., R...>(Callback: (A...) -> R..., ...: A...): R...
 		Count,
 		O,
 		S,
-		CurCtx,
+		ActiveContext,
 		Ev,
 		nil,
 		"untrack",
@@ -3342,10 +3475,10 @@ const function WrapComputedEquals(NodeLocal: any, Callback: any, EqualsLocal: an
 	NodeLocal[FN] = function(Previous: any)
 		const V = Callback(Previous)
 		if Init then
-			const PNode, PEval = CurNode, EvalNode
-			CurNode, EvalNode = nil, NodeLocal
+			const PNode, PEval = TrackingNode, EvaluatingNode
+			TrackingNode, EvaluatingNode = nil, NodeLocal
 			const OkEq, Same = pcall(EqualsLocal, Previous, V)
-			CurNode, EvalNode = PNode, PEval
+			TrackingNode, EvaluatingNode = PNode, PEval
 			if not OkEq then
 				error(Same, 0)
 			elseif Same then
@@ -3364,13 +3497,13 @@ end
 const function MakeSignalGetter(Count: any): () -> any
 	@native
 	const function Get(): any
-		const RLocal = CurNode
+		const RLocal = TrackingNode
 		if RLocal then
-			const Index = CurIdx
+			const Index = TrackingIndex
 			if RLocal[Index] == Count then
-				CurIdx = Index + 2
+				TrackingIndex = Index + 2
 				return Count[VALUE]
-			elseif Count[SEEN] ~= CurRun then
+			elseif Count[SEEN] ~= TrackingRun then
 				Track(Count)
 			end
 		end
@@ -3382,17 +3515,17 @@ end
 const function MakeMemoGetter(Count: any): () -> any
 	@native
 	const function Get(): any
-		const RLocal = CurNode
+		const RLocal = TrackingNode
 		if RLocal then
-			const Index = CurIdx
+			const Index = TrackingIndex
 			if RLocal[Index] == Count then
-				CurIdx = Index + 2
+				TrackingIndex = Index + 2
 				const St = Count[STAMP]
 				if St <= LiveMax or St == Epoch then
 					return Count[VALUE]
 				end
 				return (MemoSlow(Count, 1))
-			elseif Count[SEEN] ~= CurRun then
+			elseif Count[SEEN] ~= TrackingRun then
 				return (MemoSlow(Count, 2))
 			end
 		end
@@ -3405,7 +3538,10 @@ const function MakeMemoGetter(Count: any): () -> any
 	return Get
 end
 @native
-const function MakeSignalSetter(NodeLocal: any, EqualsLocal: ((any, any) -> boolean)?): (value: any, force: boolean?) -> any
+const function MakeSignalSetter(
+	NodeLocal: any,
+	EqualsLocal: ((any, any) -> boolean)?
+): (value: any, force: boolean?) -> any
 	if EqualsLocal then
 		return @native function(V: any, F: boolean?): any
 			if not NodeLocal[OBSERVERS] then
@@ -3419,17 +3555,20 @@ const function MakeSignalSetter(NodeLocal: any, EqualsLocal: ((any, any) -> bool
 	end
 end
 @native
-const function CreateSignal<T>(Initial: T, EqualsLocal: ((a: T, b: T) -> boolean)?): (() -> T, (value: T, force: boolean?) -> T)
+const function CreateSignal<T>(
+	Initial: T,
+	EqualsLocal: ((a: T, b: T) -> boolean)?
+): (() -> T, (value: T, force: boolean?) -> T)
 	const NodeLocal: any = { Initial, nil, 0, 0, 0 }
 	@native
 	const function Get(): any
-		const RLocal = CurNode
+		const RLocal = TrackingNode
 		if RLocal then
-			const Index = CurIdx
+			const Index = TrackingIndex
 			if RLocal[Index] == NodeLocal then
-				CurIdx = Index + 2
+				TrackingIndex = Index + 2
 				return NodeLocal[VALUE]
-			elseif NodeLocal[SEEN] ~= CurRun then
+			elseif NodeLocal[SEEN] ~= TrackingRun then
 				Track(NodeLocal)
 			end
 		end
@@ -3437,10 +3576,13 @@ const function CreateSignal<T>(Initial: T, EqualsLocal: ((a: T, b: T) -> boolean
 	end
 	if EqualsLocal then
 		const Equals: any = EqualsLocal
-		return Get :: any,@native
-			function(V: any, F: boolean?): any
-				return if not F and CheckEquals(Equals, NodeLocal[VALUE], V) then V else SetSignal(NodeLocal, V, true)
-			end :: any
+		@native
+		const function SetWithEquality(Value: any, Force: boolean?): any
+			return if not Force and CheckEquals(Equals, NodeLocal[VALUE], Value)
+				then Value
+				else SetSignal(NodeLocal, Value, true)
+		end
+		return Get :: any, SetWithEquality :: any
 	end
 	return Get :: any, @native function(V: any, F: boolean?): any
 		return SetSignal(NodeLocal, V, F)
@@ -3452,26 +3594,26 @@ const function CreateMemo<T>(Callback: (prev: NoInfer<T>?) -> T, EqualsLocal: ((
 	if EqualsLocal then
 		WrapComputedEquals(NodeLocal, Callback, EqualsLocal)
 	end
-	const C = CurChildren
+	const C = ActiveChildren
 	if C then
 		const Key = C[1] + 1
 		C[1], C[Key] = Key, NodeLocal
-	elseif OwnExtra or CurNode or CurOwner then
+	elseif OwnExtra or TrackingNode or ActiveOwner then
 		AttachChild(NodeLocal)
 	end
 	@native
 	const function Get(): any
-		const RLocal = CurNode
+		const RLocal = TrackingNode
 		if RLocal then
-			const Index = CurIdx
+			const Index = TrackingIndex
 			if RLocal[Index] == NodeLocal then
-				CurIdx = Index + 2
+				TrackingIndex = Index + 2
 				const St = NodeLocal[STAMP]
 				if St <= LiveMax or St == Epoch then
 					return NodeLocal[VALUE]
 				end
 				return (MemoSlow(NodeLocal, 1))
-			elseif NodeLocal[SEEN] ~= CurRun then
+			elseif NodeLocal[SEEN] ~= TrackingRun then
 				return (MemoSlow(NodeLocal, 2))
 			end
 		end
@@ -3486,14 +3628,16 @@ end
 @native
 const function CreateEffect(Callback: (() -> ...unknown) | ((prev: nil) -> ...unknown))
 	const NodeLocal: any = { Callback, INF, 0, E_SRC1, false, nil, nil }
-	const C = CurChildren
+	const C = ActiveChildren
 	if C then
 		const Key = C[1] + 1
 		C[1], C[Key] = Key, NodeLocal
-	elseif OwnExtra or CurNode or CurOwner then
+	elseif OwnExtra or TrackingNode or ActiveOwner then
 		AttachChild(NodeLocal)
 	else
-		Warn("[Interfacer] Interfacer.CreateEffect called outside an owning scope; it will run forever and cannot be disposed")
+		Warn(
+			"[Interfacer] Interfacer.CreateEffect called outside an owning scope; it will run forever and cannot be disposed"
+		)
 	end
 	const Qt = QueueTail + 1
 	QueueTail, Queue[Qt] = Qt, NodeLocal
@@ -3507,14 +3651,15 @@ const function ScopeImpl(Callback: (scope: Scope) -> ...any): (Scope, any)
 	const Inner = { nil, SCOPE, INF, true, false, false, true, false, false, false }
 	AttachChild(Inner)
 	const NodeLocal: any = setmetatable({ Inner }, Node)
-	const PNode, POwner, PSet, PIdx, PNew, PEval = CurNode, CurOwner, OwnerSet, CurIdx, CurNew, EvalNode
+	const PNode, POwner, PSet, PIdx, PNew, PEval =
+		TrackingNode, ActiveOwner, OwnerSet, TrackingIndex, NewDependencies, EvaluatingNode
 	if PEval == nil and PNode ~= nil and PNode ~= RunningEffect then
-		EvalNode = PNode
+		EvaluatingNode = PNode
 	end
-	CurNode, CurOwner, OwnerSet, CurChildren = nil, Inner, false, nil
+	TrackingNode, ActiveOwner, OwnerSet, ActiveChildren = nil, Inner, false, nil
 	const Succeeded, ResultLocal = xpcall(Callback, Traceback, NodeLocal)
-	CurNode, CurOwner, OwnerSet, CurIdx, CurNew, EvalNode, CurChildren, OwnExtra =
-		PNode, POwner, PSet, PIdx, PNew, PEval, nil, PSet or CurCtx ~= nil
+	TrackingNode, ActiveOwner, OwnerSet, TrackingIndex, NewDependencies, EvaluatingNode, ActiveChildren, OwnExtra =
+		PNode, POwner, PSet, PIdx, PNew, PEval, nil, PSet or ActiveContext ~= nil
 	if Inner[FN] == false then
 		Reap(Inner)
 	end
@@ -3568,7 +3713,8 @@ const function GetterImpl(NodeLocal: any): any
 	elseif Metatable == ComputedMT then
 		return MakeMemoGetter(rawget(NodeLocal, 1))
 	elseif IsNodeMT(Metatable) then
-		const Inner, Rf: ((any) -> ())? = rawget(NodeLocal, 1), if Metatable ~= Node then (Metatable :: any).__refresh else nil
+		const Inner, Rf: ((any) -> ())? =
+			rawget(NodeLocal, 1), if Metatable ~= Node then (Metatable :: any).__refresh else nil
 		return function(): any
 			if Rf ~= nil then
 				Rf(NodeLocal)
@@ -3587,7 +3733,8 @@ const function SetterImpl(NodeLocal: any): any
 	elseif Metatable == ComputedMT then
 		error("Interfacer.Setter expects a writable signal, got computed", 2)
 	elseif IsNodeMT(Metatable) then
-		const SetM: ((any, any, boolean?) -> any)? = if Metatable ~= Node and type((Metatable :: any).Set) == "function"
+		const SetM: ((any, any, boolean?) -> any)? = if Metatable ~= Node
+				and type((Metatable :: any).Set) == "function"
 			then (Metatable :: any).Set
 			else nil
 		const Inner = rawget(NodeLocal, 1)
@@ -3602,11 +3749,11 @@ const function SetterImpl(NodeLocal: any): any
 end
 @native
 const function RunDisposer(Object: any, IsRaw: boolean)
-	const Count, PEval = CurNode, EvalNode
+	const Count, PEval = TrackingNode, EvaluatingNode
 	if PEval == nil and Count ~= nil and Count ~= RunningEffect then
-		EvalNode = Count
+		EvaluatingNode = Count
 	end
-	CurNode, CurChildren = nil, nil
+	TrackingNode, ActiveChildren = nil, nil
 	const Metatable = if not IsRaw and type(Object) == "table" then getmetatable(Object) else nil
 	if IsRaw then
 		DisposeOne(Object)
@@ -3615,7 +3762,7 @@ const function RunDisposer(Object: any, IsRaw: boolean)
 	else
 		CleanLocal(Object)
 	end
-	CurNode, EvalNode, CurChildren = Count, PEval, nil
+	TrackingNode, EvaluatingNode, ActiveChildren = Count, PEval, nil
 end
 const SafeCreate = Safe.Create({
 	Computed = ComputedImpl,
@@ -3623,7 +3770,7 @@ const SafeCreate = Safe.Create({
 	OnDestroy = OnDestroy,
 	Warn = Warn,
 	RunProtected = function(TryFn: () -> any): (boolean, any, any)
-		const self, POwner, PSet, PCtx, PEval = CurNode, CurOwner, OwnerSet, CurCtx, EvalNode
+		const self, POwner, PSet, PCtx, PEval = TrackingNode, ActiveOwner, OwnerSet, ActiveContext, EvaluatingNode
 		const Succeeded, ResultLocal = pcall(TryFn)
 		if Succeeded then
 			return true, ResultLocal, self
@@ -3635,10 +3782,11 @@ const SafeCreate = Safe.Create({
 		return false, ResultLocal, if self and self[FN] ~= nil then self else nil
 	end,
 	Recover = function(OwnerLocal: any, Handler: (unknown, () -> ()) -> any, Failure: unknown, Reset: () -> ()): any
-		const Count, POwner, PSet = CurNode, CurOwner, OwnerSet
-		CurNode, CurChildren, CurOwner, OwnerSet, OwnExtra = nil, nil, OwnerLocal, true, true
+		const Count, POwner, PSet = TrackingNode, ActiveOwner, OwnerSet
+		TrackingNode, ActiveChildren, ActiveOwner, OwnerSet, OwnExtra = nil, nil, OwnerLocal, true, true
 		const Succeeded, ResultLocal = pcall(Handler, Failure, Reset)
-		CurNode, CurChildren, CurOwner, OwnerSet, OwnExtra = Count, nil, POwner, PSet, PSet or CurCtx ~= nil
+		TrackingNode, ActiveChildren, ActiveOwner, OwnerSet, OwnExtra =
+			Count, nil, POwner, PSet, PSet or ActiveContext ~= nil
 		if not Succeeded then
 			error(ResultLocal, 0)
 		end
@@ -3838,7 +3986,7 @@ const Graph = {
 	const function Label(props: { text: Interfacer.Reactive<string> })
 		return Interfacer.New "TextLabel" {
 			Text = function()
-				return string.upper(Interfacer.Read(props.text))
+				return string.upper(Interfacer.Read(props.Text))
 			end,
 		}
 	end
@@ -3865,7 +4013,7 @@ const Graph = {
 
 	```luau
 	const Theme = Interfacer.Context("dark")
-	Theme:provide("light", function()
+	Theme:Provide("light", function()
 		return App {}
 	end)
 	```
@@ -3877,7 +4025,7 @@ const Graph = {
 
 	```luau
 	const onClick = Interfacer.BindContext(function()
-		print(ThemeContext:get()) -- the value provided where onClick was made
+		print(ThemeContext:Get()) -- the value provided where onClick was made
 	end)
 	```
 	]]
@@ -3895,14 +4043,16 @@ const Graph = {
 	Returns `true` inside an active dependency-tracking reaction (`computed` or `effect` evaluation).
 	]]
 	IsTracking = function(): boolean
-		return CurNode ~= nil
+		return TrackingNode ~= nil
 	end,
 	--- @ignore
 	_internal = table.freeze({
 		New = function(Object: any, IsEff: boolean?, Equals: any): any
 			return if IsNode(Object)
 				then Object
-				elseif type(Object) == "function" then (if IsEff then EffectImpl(Object) else ComputedImpl(Object, Equals))
+				elseif type(Object) == "function" then (if IsEff
+					then EffectImpl(Object)
+					else ComputedImpl(Object, Equals))
 				else SignalImpl(Object, Equals)
 		end,
 		IsDynamic = IsReactive,
@@ -3939,7 +4089,7 @@ const Graph = {
 		end,
 		IsObserved = IsObserved,
 		IsLiveTracking = function(): boolean
-			return CurNode ~= nil and (LivePull or CurNode[HEIGHT] == INF or CurNode[OBSERVERS] ~= false)
+			return TrackingNode ~= nil and (LivePull or TrackingNode[HEIGHT] == INF or TrackingNode[OBSERVERS] ~= false)
 		end,
 		LiveHooks = function(): number
 			return LiveHooks
@@ -3948,14 +4098,14 @@ const Graph = {
 		Register = Register,
 		WatchUnobserved = WatchUnobserved,
 		GetCtx = function(): any
-			return CurCtx
+			return ActiveContext
 		end,
 		Isolate = Isolate,
 		Suspend = Suspend,
 		Restore = Restore,
 		HasPending = HasPending,
 		Snapshot = function(): (any, any, boolean, any, any, any)
-			return CurNode, CurOwner, OwnerSet, CurCtx, EvalNode, CurChildren
+			return TrackingNode, ActiveOwner, OwnerSet, ActiveContext, EvaluatingNode, ActiveChildren
 		end,
 		SetWake = function(Callback: (() -> ())?): (() -> ())?
 			const P = WakeHook
@@ -3986,9 +4136,9 @@ const Graph = {
 					Inner ~= nil
 					and (
 						(
-							CurNode ~= nil
-							and (LivePull or CurNode[HEIGHT] == INF or CurNode[OBSERVERS] ~= false)
-							and ReadThisRunFrom(CurNode, CurIdx, CurNew, CurRun, Inner)
+							TrackingNode ~= nil
+							and (LivePull or TrackingNode[HEIGHT] == INF or TrackingNode[OBSERVERS] ~= false)
+							and ReadThisRunFrom(TrackingNode, TrackingIndex, NewDependencies, TrackingRun, Inner)
 						) or (NestedRunning > 0 and ScanOuterEffects(Inner, nil, false))
 					)
 				)

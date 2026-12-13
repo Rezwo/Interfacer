@@ -76,16 +76,16 @@ end)
 test("controllable · fields, NaN equality, and open state (including controlled nil)", function()
 	const changes = {}
 	const checked = Controllable.Field({
-		defaultChecked = true,
-		onCheckedChange = function(value)
+		DefaultChecked = true,
+		OnCheckedChange = function(value)
 			table.insert(changes, value)
 		end,
-	}, "checked", false)
+	}, "Checked", false)
 	expect.eq(checked.Controlled, false)
-	expect.eq(checked.Value:Get(), true, "defaultChecked seeds it")
+	expect.eq(checked.Value:Get(), true, "DefaultChecked seeds it")
 	checked.Set(false)
 	expect.eq(checked.Value:Get(), false)
-	expect.eq(changes, { false }, "onCheckedChange hears the change")
+	expect.eq(changes, { false }, "OnCheckedChange hears the change")
 
 	-- NaN-safe equality.
 	local emits = 0

@@ -4,9 +4,9 @@ Internal test-seam registry so specs can reset module-level caches and inject sy
 construct through public APIs. Not intended for production consumers.
 
 ```luau
-Testing.register("Ticker", { reset = reset, count = count })     -- in the module
-Testing.reset()                                                  -- in a spec: forget every cache
-Testing.seam("Drag").gesture(drag, from, to, true)               -- anything else
+Testing.Register("Ticker", { reset = reset, count = count })     -- in the module
+Testing.Reset()                                                  -- in a spec: forget every cache
+Testing.Seam("Drag").gesture(drag, from, to, true)               -- anything else
 ```
 ]]
 
@@ -18,7 +18,7 @@ Edge inset distances in pixels (`left`, `top`, `right`, `bottom`) used by `Displ
 export type DisplayEdges = { Left: number, Top: number, Right: number, Bottom: number }
 
 --[[
-Virtual screen and safe-area metrics supplied under custom roots in tests via `Testing.provideDisplay`.
+Virtual screen and safe-area metrics supplied under custom roots in tests via `Testing.ProvideDisplay`.
 ]]
 export type DisplayOverride = {
 	-- Virtual topbar free rect relative to the display surface.
@@ -54,7 +54,11 @@ const Testing = {}
 Provides virtual `display` metrics while calling `fn(...)`, then restores the previous display context. Test-only seam
 consumed by `LayerHost` and `TouchControls`.
 ]]
-function Testing.ProvideDisplay<R..., A...>(Display: Interfacer.Reactive<DisplayOverride?>, Callback: (A...) -> R..., ...: A...): R...
+function Testing.ProvideDisplay<R..., A...>(
+	Display: Interfacer.Reactive<DisplayOverride?>,
+	Callback: (A...) -> R...,
+	...: A...
+): R...
 	if select("#", ...) == 0 then
 		return DisplayContext:Provide(Display, Callback :: () -> R...)
 	end

@@ -1,17 +1,17 @@
 --!strict
 --[[
 Holds a newly mounted surface hidden until its first layout settles (including nested automatic sizes and layouts),
-preventing single-frame flicker before bounds stabilize. `LayoutReady.reveal` returns a reactive boolean node driven by
-`open` and layout stability, while `LayoutReady.new` invokes a one-shot callback.
+preventing single-frame flicker before bounds stabilize. `LayoutReady.Reveal` returns a reactive boolean node driven by
+`open` and layout stability, while `LayoutReady.New` invokes a one-shot callback.
 
 ```luau
-local ready = LayoutReady.reveal(panel, open) -- bind `Visible = ready`
-LayoutReady.new(frame, function() ready:set(true) end) -- one-shot form
+local ready = LayoutReady.Reveal(panel, open) -- bind `Visible = ready`
+LayoutReady.New(frame, function() ready:Set(true) end) -- one-shot form
 ```
 
-Waits time out after `options.timeout` seconds (default `0.5` on `Interfacer.Clock`) so zero-size layers or edit-mode plugins
-still appear. External async readiness gates (such as font loading) can register via `LayoutReady.registerGate` or pass
-`options.waitFor`; both remain bounded by `timeout`.
+Waits time out after `options.Timeout` seconds (default `0.5` on `Interfacer.Clock`) so zero-size layers or edit-mode plugins
+still appear. External async readiness gates (such as font loading) can register via `LayoutReady.RegisterGate` or pass
+`options.WaitFor`; both remain bounded by `timeout`.
 ]]
 
 const Interfacer = require("../Core")
@@ -22,7 +22,7 @@ const IS_ROBLOX = game ~= nil
 const TIMEOUT = 0.5
 
 --[[
-Configuration passed to `LayoutReady.new` and `LayoutReady.reveal`.
+Configuration passed to `LayoutReady.New` and `LayoutReady.Reveal`.
 ]]
 export type Options = {
 	--[[
@@ -225,7 +225,11 @@ end
 Returns a caller-owned boolean node that becomes `true` once `open` is `true` (defaulting to `true` when omitted) and
 `element`'s layout settles, resetting to `false` whenever `open` turns `false`.
 ]]
-function LayoutReady.Reveal(Element: GuiObject, OpenLocal: Interfacer.Reactive<boolean>?, OptionsLocal: Options?): Interfacer.Node<boolean>
+function LayoutReady.Reveal(
+	Element: GuiObject,
+	OpenLocal: Interfacer.Reactive<boolean>?,
+	OptionsLocal: Options?
+): Interfacer.Node<boolean>
 	const Ready = Interfacer.Signal(false)
 	const Watch = Interfacer.Effect(function()
 		Ready:Set(false)

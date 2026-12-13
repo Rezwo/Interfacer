@@ -5,8 +5,8 @@ state on the first request and restores it when the last holder releases. Off a 
 calling core scripts.
 
 ```luau
-local release = CoreGui.hide({ all = true, topbar = true, chat = true })
-local hold = CoreGui.hide({ touchControls = true }) -- modal dialog: hides thumbstick and jump, then restores
+local release = CoreGui.Hide({ all = true, topbar = true, chat = true })
+local hold = CoreGui.Hide({ touchControls = true }) -- modal dialog: hides thumbstick and jump, then restores
 ```
 ]]
 
@@ -17,7 +17,7 @@ const Enum = Interfacer.Compat.Enum
 const NATIVE_CLIENT = game ~= nil and game:GetService("RunService"):IsClient()
 
 --[[
-Elements requested to be hidden by `CoreGui.hide`.
+Elements requested to be hidden by `CoreGui.Hide`.
 ]]
 export type Request = {
 	-- Every `Enum.CoreGuiType` at once.
@@ -35,7 +35,7 @@ export type Request = {
 }
 
 --[[
-Immutable snapshot of CoreGui state exposed by `CoreGui.state`.
+Immutable snapshot of CoreGui state exposed by `CoreGui.State`.
 ]]
 export type Snapshot = {
 	read Types: { [Enum.CoreGuiType]: boolean },
@@ -85,7 +85,7 @@ Reactive snapshot of what `CoreGui` is currently hiding (`true` means this coord
 CoreGui.State = StateSignal :: Interfacer.Node<Snapshot>
 
 --[[
-Reactive boolean node that is `true` while any `CoreGui.hide` request is active.
+Reactive boolean node that is `true` while any `CoreGui.Hide` request is active.
 ]]
 CoreGui.Hidden = HiddenSignal :: Interfacer.Node<boolean>
 
@@ -164,8 +164,10 @@ const function ReadTextChatConfigs(): (ChatWindowConfiguration?, ChatInputBarCon
 	if not OkService or TextChatServiceLocal == nil then
 		return nil, nil
 	end
-	const OkWin, Win = pcall(TextChatServiceLocal.FindFirstChildOfClass, TextChatServiceLocal, "ChatWindowConfiguration")
-	const OkBar, Bar = pcall(TextChatServiceLocal.FindFirstChildOfClass, TextChatServiceLocal, "ChatInputBarConfiguration")
+	const OkWin, Win =
+		pcall(TextChatServiceLocal.FindFirstChildOfClass, TextChatServiceLocal, "ChatWindowConfiguration")
+	const OkBar, Bar =
+		pcall(TextChatServiceLocal.FindFirstChildOfClass, TextChatServiceLocal, "ChatInputBarConfiguration")
 	return if OkWin then Win :: ChatWindowConfiguration? else nil,
 		if OkBar then Bar :: ChatInputBarConfiguration? else nil
 end
@@ -298,7 +300,10 @@ const function Apply()
 	end
 	AppliedLocal.ResetButton = Reset
 	const TouchLocal = SnapshotLocal.TouchControls and HeldLocal.TouchControls == 0
-	if TouchLocal ~= (if AppliedLocal.TouchControls == nil then SnapshotLocal.TouchControls else AppliedLocal.TouchControls) then
+	if
+		TouchLocal
+		~= (if AppliedLocal.TouchControls == nil then SnapshotLocal.TouchControls else AppliedLocal.TouchControls)
+	then
 		Attempt("TouchControlsEnabled", function()
 			GuiService.TouchControlsEnabled = TouchLocal
 		end)

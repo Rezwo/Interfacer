@@ -67,7 +67,7 @@ const env = {
 
 function env.settle()
 	if IS_ROBLOX then
-		task.Wait()
+		task.wait()
 	else
 		Clock.Drain()
 	end

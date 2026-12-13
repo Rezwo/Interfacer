@@ -4,8 +4,8 @@ Global overlay coordinator: tracks open modal surfaces and overlay groups, hides
 are open, tracks open floats so modals or newer floats can dismiss older ones, and retires transient watches.
 
 ```luau
-Overlay.hold(exiting, function()
-	local layer = DismissableLayer.new(surface, { onDismiss = close })
+Overlay.Hold(exiting, function()
+	local layer = DismissableLayer.New(surface, { onDismiss = close })
 	return function()
 		layer:Destroy()
 	end
@@ -21,7 +21,7 @@ const Testing = require("./Testing")
 const Warn: (string) -> () = (warn :: any) or print
 
 --[[
-Handle returned by `Overlay.group()` for coordinating and dismissing a set of related overlays together.
+Handle returned by `Overlay.Group()` for coordinating and dismissing a set of related overlays together.
 ]]
 export type Group = {
 	--[[
@@ -35,11 +35,11 @@ export type Group = {
 }
 
 --[[
-Configuration passed to `Overlay.holdModal`.
+Configuration passed to `Overlay.HoldModal`.
 ]]
 export type HoldModalOptions = {
 	--[[
-	Callback invoked on outside press, Escape, gamepad B, or `group.closeAll()`.
+	Callback invoked on outside press, Escape, gamepad B, or `group.CloseAll()`.
 	]]
 	Close: () -> (),
 	--[[
@@ -52,11 +52,11 @@ export type HoldModalOptions = {
 	]]
 	OutsidePress: boolean?,
 	--[[
-	Group to join while open (defaults to `Overlay.currentGroup()`).
+	Group to join while open (defaults to `Overlay.CurrentGroup()`).
 	]]
 	Group: Group?,
 	--[[
-	Open stamp (`Overlay.openStamp()`); closes only floats opened before this stamp.
+	Open stamp (`Overlay.OpenStamp()`); closes only floats opened before this stamp.
 	]]
 	Opened: number?,
 	--[[
@@ -140,14 +140,14 @@ function Overlay.ProvideGroup<R>(GroupLocal: Group, Fn: () -> R): R
 end
 
 --[[
-Returns the active overlay `Group` from `Overlay.provideGroup`, or `nil` when none is provided.
+Returns the active overlay `Group` from `Overlay.ProvideGroup`, or `nil` when none is provided.
 ]]
 function Overlay.CurrentGroup(): Group?
 	return GroupContext:Get()
 end
 
 --[[
-Registers `close` in `group` (defaulting to `Overlay.currentGroup()`) and returns a leave callback (also cleaned up
+Registers `close` in `group` (defaulting to `Overlay.CurrentGroup()`) and returns a leave callback (also cleaned up
 with the caller's scope if present).
 ]]
 function Overlay.JoinGroup(Close: () -> (), GroupLocal: Group?): () -> ()
@@ -332,8 +332,8 @@ function Overlay.CloseFloats(Over: GuiObject, TooltipsOnly: boolean?, Opened: nu
 end
 
 --[[
-Coordinates a modal surface across `Overlay.hold`: closes older floats, pushes a `DismissableLayer` with focus trapping,
-joins the active or provided `Overlay.Group`, and increments `Overlay.countModal`.
+Coordinates a modal surface across `Overlay.Hold`: closes older floats, pushes a `DismissableLayer` with focus trapping,
+joins the active or provided `Overlay.Group`, and increments `Overlay.CountModal`.
 ]]
 function Overlay.HoldModal(Exiting: Interfacer.Reactive<boolean>, Surface: GuiObject, Options: HoldModalOptions)
 	const Close = Options.Close

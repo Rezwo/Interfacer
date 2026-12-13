@@ -111,7 +111,7 @@ const function RunSync()
 end
 
 --[[
-Re-reads every tracked property node and runs every `Geometry.onSync` callback synchronously.
+Re-reads every tracked property node and runs every `Geometry.OnSync` callback synchronously.
 ]]
 function Geometry.Sync()
 	const WasSyncing = Syncing
@@ -129,7 +129,7 @@ function Geometry.Sync()
 end
 
 --[[
-Subscribes `callback` to run synchronously whenever `Geometry.sync()` runs, returning an unsubscribe callback (also
+Subscribes `callback` to run synchronously whenever `Geometry.Sync()` runs, returning an unsubscribe callback (also
 cleaned up with the caller's scope if present).
 ]]
 function Geometry.OnSync(Callback: () -> ()): () -> ()
@@ -163,7 +163,7 @@ const function Track(Object: Instance, Property: string): Interfacer.Node<unknow
 end
 
 --[[
-Returns a caller-owned node tracking `object[property]`, refreshed synchronously when `Geometry.sync()` runs.
+Returns a caller-owned node tracking `object[property]`, refreshed synchronously when `Geometry.Sync()` runs.
 ]]
 Geometry.Track = (Track :: any) :: typeof(Interfacer.Property)
 
@@ -306,7 +306,7 @@ end
 
 --[[
 Returns a caller-owned node tracking the unscaled viewport size of `target`'s enclosing `LayerCollector` (or
-`Interfacer.Responsive.viewport` when `target` is `nil` or has no enclosing `LayerCollector`).
+`Interfacer.Responsive.Viewport` when `target` is `nil` or has no enclosing `LayerCollector`).
 ]]
 function Geometry.Viewport(Target: Instance?): Interfacer.Node<Vector2>
 	const Collector = CollectorOf(Target)
@@ -320,7 +320,7 @@ end
 
 --[[
 Reads and returns the current unscaled viewport size of `target`'s enclosing `LayerCollector` (or
-`Interfacer.Responsive.viewport:peek()`) synchronously without allocating nodes.
+`Interfacer.Responsive.Viewport:peek()`) synchronously without allocating nodes.
 ]]
 function Geometry.ViewportNow(Target: Instance?): Vector2
 	const Collector = CollectorOf(Target)

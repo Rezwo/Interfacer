@@ -56,7 +56,7 @@ Explorer tree data source and mutation adapter contract, including optional `Des
 ]]
 export type ExplorerAdapter = ExplorerTypes.ExplorerAdapter
 --[[
-Filtering and sorting options accepted by `ExplorerTypes.arrange`.
+Filtering and sorting options accepted by `ExplorerTypes.Arrange`.
 ]]
 export type ArrangeOptions = ExplorerTypes.ArrangeOptions
 --[[
@@ -72,20 +72,20 @@ Properties, attributes, and tags adapter contract keyed by explorer id, includin
 ]]
 export type PropertyAdapter = ExplorerTypes.PropertyAdapter
 --[[
-Grouped category section (`category` and `items`) returned by `ExplorerTypes.group`.
+Grouped category section (`category` and `items`) returned by `ExplorerTypes.Group`.
 ]]
 export type PropertySectionGroup = ExplorerTypes.PropertySectionGroup
 --[[
-Custom error-message overrides accepted by `ExplorerTypes.validateAttributeName`.
+Custom error-message overrides accepted by `ExplorerTypes.ValidateAttributeName`.
 ]]
 export type AttributeNameStrings = ExplorerTypes.AttributeNameStrings
 
 --[[
-Configuration table accepted by `InstanceTree.adapter`.
+Configuration table accepted by `InstanceTree.Adapter`.
 ]]
 export type InstanceTreeOptions = InstanceTree.Options
 --[[
-Live instance explorer adapter handle returned by `InstanceTree.adapter`.
+Live instance explorer adapter handle returned by `InstanceTree.Adapter`.
 ]]
 export type InstanceTreeAdapter = InstanceTree.Adapter
 
@@ -94,11 +94,11 @@ Property-adapter options accepted inline under `InstanceTree.Options.properties`
 ]]
 export type InstancePropertiesTreeOptions = InstanceProperties.TreeOptions
 --[[
-Configuration table accepted by `InstanceProperties.adapter`.
+Configuration table accepted by `InstanceProperties.Adapter`.
 ]]
 export type InstancePropertiesOptions = InstanceProperties.Options
 --[[
-Live instance property adapter handle returned by `InstanceProperties.adapter`.
+Live instance property adapter handle returned by `InstanceProperties.Adapter`.
 ]]
 export type InstancePropertiesAdapter = InstanceProperties.Adapter
 

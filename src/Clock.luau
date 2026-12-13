@@ -3,25 +3,25 @@
 --[[
 Shared clock for timers, frame callbacks, and deterministic stepping in tests.
 Defaults to live mode in Roblox (`os.clock()`, `workspace:GetServerTimeNow()`, `task.*`, `RunService`) and manual mode
-outside Roblox (`Clock.manual(false)` opts into live mode outside Roblox).
+outside Roblox (`Clock.Manual(false)` opts into live mode outside Roblox).
 
 ```luau
 const Clock = Interfacer.Clock
-Clock.manual(true)
-Clock.delay(1, function() print("one second later") end)
-Clock.step(1) -- advances 1 second in 1/60s frames
+Clock.Manual(true)
+Clock.Delay(1, function() print("one second later") end)
+Clock.Step(1) -- advances 1 second in 1/60s frames
 ```
 ]]
 
 const IS_ROBLOX, EPOCH, EPSILON, DRAIN_LIMIT, OsClock = game ~= nil, 1767225600, 1e-9, 10000, os.clock
 
 --[[
-Frame phase passed to `Interfacer.Clock.connect`: `"PreRender"`, `"RenderStepped"`, `"PostSimulation"`, or `"Heartbeat"`.
+Frame phase passed to `Interfacer.Clock.Connect`: `"PreRender"`, `"RenderStepped"`, `"PostSimulation"`, or `"Heartbeat"`.
 ]]
 export type Phase = "PreRender" | "RenderStepped" | "PostSimulation" | "Heartbeat"
 
 --[[
-Single-slot timer handle created by `Interfacer.Clock.slot()`. Cancels prior pending callbacks on reschedule and on
+Single-slot timer handle created by `Interfacer.Clock.Slot()`. Cancels prior pending callbacks on reschedule and on
 owning-scope cleanup.
 ]]
 export type Slot = {
@@ -302,7 +302,7 @@ function Clock.Connect(PhaseLocal: Phase, Callback: (dt: number) -> ()): () -> (
 end
 
 --[[
-Creates a single-slot timer handle over `Clock.defer` and `Clock.delay`. Scheduling a new callback cancels any
+Creates a single-slot timer handle over `Clock.Defer` and `Clock.Delay`. Scheduling a new callback cancels any
 previous pending thread, and owning-scope cleanup cancels pending work automatically.
 ]]
 function Clock.Slot(): Slot
@@ -349,7 +349,7 @@ function Clock.Slot(): Slot
 end
 --[[
 Toggles manual clock mode for deterministic tests (defaults to `false` live mode in Roblox and `true` outside Roblox).
-Disabling manual mode clears pending tasks via `Clock.reset()`.
+Disabling manual mode clears pending tasks via `Clock.Reset()`.
 ]]
 function Clock.Manual(OnLocal: boolean)
 	if OnLocal == Manual then

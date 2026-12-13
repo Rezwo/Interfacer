@@ -1,11 +1,11 @@
 --!strict
 --!optimize 2
 --[[
-Maps an `Instance` to the component handle kept beside it, backing lookups such as `Pressable.of(button)` and
-`Swipe.of(frame)`. Reads and writes use plain indexing, and each entry drops when its instance fires `Destroying`.
+Maps an `Instance` to the component handle kept beside it, backing lookups such as `Pressable.Of(button)` and
+`Swipe.Of(frame)`. Reads and writes use plain indexing, and each entry drops when its instance fires `Destroying`.
 
 ```luau
-local pressables: Handles.Handles<TextButton, Pressable.Pressable> = Handles.new()
+local pressables: Handles.Handles<TextButton, Pressable.Pressable> = Handles.New()
 pressables[button] = pressable
 ```
 
@@ -18,7 +18,7 @@ const Handles = {}
 const Warn: (string) -> () = (warn :: any) or print
 
 --[[
-Strong-keyed `Instance -> V` lookup table created by `Handles.new()` whose entries are removed automatically on
+Strong-keyed `Instance -> V` lookup table created by `Handles.New()` whose entries are removed automatically on
 `Destroying`.
 ]]
 export type Handles<K, V> = { [K]: V }
@@ -188,7 +188,7 @@ end
 
 --[[
 Creates a strong-keyed instance map whose entries drop automatically when their key instance fires `Destroying`.
-Supports `[]` indexing and `for k, v in map` iteration; use `Handles.isEmpty` and `Handles.clear` instead of `next` or
+Supports `[]` indexing and `for k, v in map` iteration; use `Handles.IsEmpty` and `Handles.Clear` instead of `next` or
 `table.clear`.
 ]]
 function Handles.New<K, V>(): Handles<K, V>

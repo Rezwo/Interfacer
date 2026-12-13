@@ -2,12 +2,14 @@
 --!optimize 2
 --[[
 Window stacking, focus tracking, geometry persistence, and keep-clear region coordinator for `Window` instances.
-Supports isolated instances via `WindowManager.new()` and `WindowManager.provide`, alongside a default shared manager.
+Supports isolated instances via `WindowManager.New()` and `WindowManager.Provide`, alongside a default shared manager.
 
 ```luau
-WindowManager.configure({
-	load = function(id) return settings.windows[id] end,
-	save = function(id, geometry) settings.windows[id] = geometry end,
+WindowManager.Configure({
+	load = function(id)
+    return settings.Windows[id]
+end,
+	save = function(id, geometry) settings.Windows[id] = geometry end,
 })
 ```
 ]]
@@ -24,7 +26,7 @@ const Enum = Interfacer.Compat.Enum
 const Vector2 = Interfacer.Compat.Vector2
 
 --[[
-Saved window bounds and maximized state persisted by `WindowManager.remember` and `WindowManager.geometry`.
+Saved window bounds and maximized state persisted by `WindowManager.Remember` and `WindowManager.Geometry`.
 ]]
 export type Geometry = {
 	-- Horizontal window position in pixels.
@@ -40,7 +42,7 @@ export type Geometry = {
 }
 
 --[[
-Registration record describing a managed window or overlay submitted to `WindowManager.register`.
+Registration record describing a managed window or overlay submitted to `WindowManager.Register`.
 ]]
 export type Entry = {
 	-- Returns the window's root `GuiObject`, or `nil` while unmounted.
@@ -60,7 +62,7 @@ export type Entry = {
 }
 
 --[[
-Persistence callbacks accepted by `WindowManager.configure`.
+Persistence callbacks accepted by `WindowManager.Configure`.
 ]]
 export type Config = {
 	-- Optional loader queried once per uncached window ID.
@@ -70,7 +72,7 @@ export type Config = {
 }
 
 --[[
-Tracked keep-clear region registered by `WindowManager.keepClear`.
+Tracked keep-clear region registered by `WindowManager.KeepClear`.
 ]]
 export type Clear = {
 	--[[
@@ -92,7 +94,7 @@ export type Clear = {
 }
 
 --[[
-Window coordinator interface returned by `WindowManager.new` and `WindowManager.current`.
+Window coordinator interface returned by `WindowManager.New` and `WindowManager.Current`.
 ]]
 export type Manager = {
 	--[[
@@ -156,7 +158,7 @@ export type Manager = {
 	]]
 	read Geometry: (id: string) -> Geometry?,
 	--[[
-	Caches `geometry` for `id` and invokes `config.save` when changed.
+	Caches `geometry` for `id` and invokes `config.Save` when changed.
 	]]
 	read Remember: (id: string, geometry: Geometry) -> (),
 	--[[
@@ -235,7 +237,9 @@ const function CreateManager(Owned: boolean): (Manager, () -> ())
 		if Element == nil or not EntryLocal.Visible() or not Interact.IsViewport2D(Element) then
 			return false
 		end
-		const CachedPlugin = if EntryElements[EntryLocal] == Element then EntryPlugins[EntryLocal] else PluginGuiOf(Element)
+		const CachedPlugin = if EntryElements[EntryLocal] == Element
+			then EntryPlugins[EntryLocal]
+			else PluginGuiOf(Element)
 		if CachedPlugin ~= Source then
 			return false
 		end
@@ -304,7 +308,11 @@ const function CreateManager(Owned: boolean): (Manager, () -> ())
 	const function SyncEntry(EntryLocal: Entry)
 		const Element = EntryLocal.Element()
 		const NextPlugin = PluginGuiOf(Element)
-		if Element == EntryElements[EntryLocal] and NextPlugin == EntryPlugins[EntryLocal] and EntryWatches[EntryLocal] ~= nil then
+		if
+			Element == EntryElements[EntryLocal]
+			and NextPlugin == EntryPlugins[EntryLocal]
+			and EntryWatches[EntryLocal] ~= nil
+		then
 			return
 		end
 		UnsyncEntry(EntryLocal)
@@ -502,7 +510,12 @@ const function CreateManager(Owned: boolean): (Manager, () -> ())
 		end
 		const Was: { { Entry: Entry, SetMinimized: (boolean, boolean?) -> (), Minimized: boolean } } = {}
 		for _, EntryLocal in table.clone(Order) do
-			if not Entries[EntryLocal] or EntryLocal.Handle == Except or IsOverlay(EntryLocal) or not EntryLocal.Visible() then
+			if
+				not Entries[EntryLocal]
+				or EntryLocal.Handle == Except
+				or IsOverlay(EntryLocal)
+				or not EntryLocal.Visible()
+			then
 				continue
 			end
 			const MinimizedFn = EntryLocal.Minimized
@@ -745,14 +758,14 @@ function WindowManager.MinimizeOthers(Except: unknown): () -> ()
 end
 
 --[[
-Returns cached or `config.load`-supplied `Geometry` for `id` on the current manager, or `nil` if none exists.
+Returns cached or `config.Load`-supplied `Geometry` for `id` on the current manager, or `nil` if none exists.
 ]]
 function WindowManager.Geometry(Id: string): Geometry?
 	return ManagerContext:Get().Geometry(Id)
 end
 
 --[[
-Caches `geometry` under `id` on the current manager and calls `config.save` when the saved values change.
+Caches `geometry` under `id` on the current manager and calls `config.Save` when the saved values change.
 ]]
 function WindowManager.Remember(Id: string, GeometryLocal: Geometry)
 	ManagerContext:Get().Remember(Id, GeometryLocal)

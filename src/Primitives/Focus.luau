@@ -1,14 +1,14 @@
 --!strict
 --!optimize 2
 --[[
-Unified focus management: gamepad selection scopes with save/restore (`Focus.scope`), region focus tracking
-(`Focus.within`), roving focus navigation with typeahead and TextBox support (`Focus.roving`), and a shared blank
-selection image (`Focus.blankSelectionImage`) for custom focus rings.
+Unified focus management: gamepad selection scopes with save/restore (`Focus.Scope`), region focus tracking
+(`Focus.Within`), roving focus navigation with typeahead and TextBox support (`Focus.Roving`), and a shared blank
+selection image (`Focus.BlankSelectionImage`) for custom focus rings.
 
 ```luau
-local scope = Focus.scope(dialog, { initial = confirmButton, restore = triggerButton })
-local gate = Focus.within(tree, { except = { propertiesPane } })
-local roving = Focus.roving(list, { items = rows, enabled = open, onActivate = pick })
+local scope = Focus.Scope(dialog, { initial = confirmButton, restore = triggerButton })
+local gate = Focus.Within(tree, { except = { propertiesPane } })
+local roving = Focus.Roving(list, { items = rows, enabled = open, onActivate = pick })
 ```
 ]]
 
@@ -25,7 +25,7 @@ const UDim2 = Interfacer.Compat.UDim2
 const Vector2 = Interfacer.Compat.Vector2
 
 --[[
-Configuration options accepted by `Focus.scope`.
+Configuration options accepted by `Focus.Scope`.
 ]]
 export type ScopeOptions = {
 	--[[
@@ -53,11 +53,11 @@ export type ScopeOptions = {
 }
 
 --[[
-Focus scope handle returned by `Focus.scope`.
+Focus scope handle returned by `Focus.Scope`.
 ]]
 export type ScopeHandle = {
 	--[[
-	Saves the current external `GuiService.SelectedObject` (if any) and moves selection to `options.initial` or the
+	Saves the current external `GuiService.SelectedObject` (if any) and moves selection to `options.Initial` or the
 	first selectable descendant inside the container, waiting for mount/visibility if needed.
 	]]
 	read Focus: () -> (),
@@ -73,7 +73,7 @@ export type ScopeHandle = {
 }
 
 --[[
-Configuration options accepted by `Focus.within`.
+Configuration options accepted by `Focus.Within`.
 ]]
 export type WithinOptions = {
 	--[[
@@ -83,7 +83,7 @@ export type WithinOptions = {
 }
 
 --[[
-Region focus handle returned by `Focus.within`.
+Region focus handle returned by `Focus.Within`.
 ]]
 export type WithinHandle = {
 	--[[
@@ -91,7 +91,7 @@ export type WithinHandle = {
 	]]
 	read Focused: Interfacer.Node<boolean>,
 	--[[
-	Returns `true` when not destroyed, `focused:peek()` is `true`, and the root is currently visible.
+	Returns `true` when not destroyed, `focused:Peek()` is `true`, and the root is currently visible.
 	]]
 	read Active: () -> boolean,
 	--[[
@@ -105,12 +105,12 @@ export type WithinHandle = {
 }
 
 --[[
-Navigation axes handled by arrow and D-pad keys in `Focus.roving`: `"vertical"` (default), `"horizontal"`, or `"both"`.
+Navigation axes handled by arrow and D-pad keys in `Focus.Roving`: `"vertical"` (default), `"horizontal"`, or `"both"`.
 ]]
 export type RovingOrientation = "vertical" | "horizontal" | "both"
 
 --[[
-Configuration options accepted by `Focus.roving`.
+Configuration options accepted by `Focus.Roving`.
 ]]
 export type RovingOptions = {
 	-- Returns the ordered list of navigable item elements.
@@ -138,7 +138,7 @@ export type RovingOptions = {
 }
 
 --[[
-Handle returned by `Focus.roving` for inspecting and imperatively driving roving focus.
+Handle returned by `Focus.Roving` for inspecting and imperatively driving roving focus.
 ]]
 export type RovingHandle = {
 	--[[
@@ -162,7 +162,7 @@ export type RovingHandle = {
 	]]
 	read Last: () -> (),
 	--[[
-	Invokes `options.onActivate` for the current active item if it is still in `items()`, returning `true` when activated.
+	Invokes `options.OnActivate` for the current active item if it is still in `items()`, returning `true` when activated.
 	]]
 	read Activate: () -> boolean,
 	--[[
@@ -692,7 +692,10 @@ const function FocusWithin(Root: GuiObject, Options: WithinOptions?): WithinHand
 		if not Interact.IsViewport2D(Root) or PluginGuiOf(Root) ~= Source or not Visible.InClip(Root, Point) then
 			return false
 		end
-		if type((Root :: any).FindFirstAncestorWhichIsA) == "function" and Interact.Covered(XLocal, YLocal, Root, InputLocal) then
+		if
+			type((Root :: any).FindFirstAncestorWhichIsA) == "function"
+			and Interact.Covered(XLocal, YLocal, Root, InputLocal)
+		then
 			return false
 		end
 		if Except ~= nil then

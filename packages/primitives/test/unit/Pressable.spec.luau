@@ -225,7 +225,7 @@ test(
 			signalBehavior = "Immediate",
 			datatypes = Compat,
 		})
-		const fluxCompat = require("@flux/Compat") :: any
+		const fluxCompat = require("@interfacer/Compat") :: any
 		const prevInst = fluxCompat.Instance
 		local createdButtons = 0
 		fluxCompat.Instance = {

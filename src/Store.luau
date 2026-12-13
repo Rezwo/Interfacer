@@ -43,7 +43,7 @@ const function IsArrayIdx(Key: any, Count: number): boolean
 	return Count > 0 and type(Key) == "number" and Key >= 1 and Key <= Count and Key == math.floor(Key)
 end
 const function ClearScratch(Sc: any)
-	table.clear(Sc.OldElems)
+	table.clear(Sc.PreviousElements)
 	table.clear(Sc.OldByKey)
 	table.clear(Sc.Matched)
 	table.clear(Sc.SeenKeys)
@@ -81,7 +81,7 @@ const function ReadMetaTracker(MetaLocal: Meta, Field: string): { [any]: any }
 	Get(TLocal)
 	return MetaLocal.Target
 end
-const function ValidatePos(Pos: any, Max: number): number
+const function ValidatePosition(Pos: any, Max: number): number
 	if type(Pos) ~= "number" then
 		error(`Position must be a number, got {typeof(Pos)}`, 3)
 	elseif Pos ~= math.floor(Pos) or Pos < 1 or Pos > Max then
@@ -283,7 +283,7 @@ const function SetKeyValue(MetaLocal: Meta, KeyLocal: any, ValueLocal: any)
 		HookUnobservedPrune(MetaLocal, KeyLocal, Node)
 	end
 end
-const function ResyncIndices(MetaLocal: Meta, From: number, To: number, IncludeLen: boolean)
+const function ResynchronizeIndices(MetaLocal: Meta, From: number, To: number, IncludeLen: boolean)
 	const Nodes, Absent, Target = MetaLocal.Nodes, MetaLocal.Absent, MetaLocal.Target
 	if next(Nodes) ~= nil or (Absent ~= nil and next(Absent) ~= nil) then
 		for I = From, To do
@@ -314,7 +314,9 @@ function Index(Proxy: any, KeyLocal: any): any
 				RawSignalGet(Raw)
 				return nil
 			end
-			Node = if Absent ~= nil and Absent[KeyLocal] ~= nil then WrapSignal(Absent[KeyLocal]) else NewValue(ValueLocal)
+			Node = if Absent ~= nil and Absent[KeyLocal] ~= nil
+				then WrapSignal(Absent[KeyLocal])
+				else NewValue(ValueLocal)
 			if Absent ~= nil then
 				Absent[KeyLocal] = nil
 			end
@@ -338,10 +340,11 @@ function Index(Proxy: any, KeyLocal: any): any
 	return ValueLocal
 end
 @native
-function Newindex(Proxy: any, KeyLocal: any, NewVal: any)
+function Newindex(Proxy: any, KeyLocal: any, IncomingValue: any)
 	const MetaLocal: Meta = getmetatable(Proxy)
-	const Target, IsNewTable = MetaLocal.Target, type(NewVal) == "table"
-	const RawValue, OldValue = if IsNewTable then ProxyToRaw[NewVal] or NewVal else NewVal, rawget(Target, KeyLocal)
+	const Target, IsNewTable = MetaLocal.Target, type(IncomingValue) == "table"
+	const RawValue, OldValue =
+		if IsNewTable then ProxyToRaw[IncomingValue] or IncomingValue else IncomingValue, rawget(Target, KeyLocal)
 	if OldValue == RawValue or (OldValue ~= OldValue and RawValue ~= RawValue) then
 		return
 	end
@@ -350,7 +353,7 @@ function Newindex(Proxy: any, KeyLocal: any, NewVal: any)
 		and type(KeyLocal) == "number"
 		and KeyLocal >= 1
 		and KeyLocal % 1 == 0
-	const OldLen = if CheckLen then #Target else 0
+	const PreviousLength = if CheckLen then #Target else 0
 	rawset(Target, KeyLocal, RawValue)
 	if IsNewTable then
 		LinkIfProxied(RawValue, Proxy)
@@ -359,7 +362,7 @@ function Newindex(Proxy: any, KeyLocal: any, NewVal: any)
 		TeardownDisplaced(Proxy, Target, OldValue)
 	end
 	SetKeyValue(MetaLocal, KeyLocal, RawValue)
-	NotifyTrackers(MetaLocal, CheckLen and #Target ~= OldLen)
+	NotifyTrackers(MetaLocal, CheckLen and #Target ~= PreviousLength)
 end
 const function NextProxy(MetaLocal: Meta, Key: any): (any, any)
 	const KeyLocal, ValueLocal = next(MetaLocal.Target, Key)
@@ -412,12 +415,12 @@ Store.Insert = (
 		local Pos: number, Val: any = PrevLen + 1, ...
 		if Argc > 1 then
 			const P, Value = ...
-			Pos, Val = ValidatePos(P, PrevLen + 1), Value
+			Pos, Val = ValidatePosition(P, PrevLen + 1), Value
 		end
 		const Rv = ToRaw(Val)
 		table.insert(Target, Pos, Rv)
 		LinkIfProxied(Rv, Proxy)
-		ResyncIndices(getmetatable(Proxy), Pos, math.max(#Target, PrevLen + 1), true)
+		ResynchronizeIndices(getmetatable(Proxy), Pos, math.max(#Target, PrevLen + 1), true)
 	end
 ) :: (<T>(proxy: { T }, value: T) -> ()) & (<T>(proxy: { T }, pos: number, value: T) -> ())
 --[[
@@ -431,7 +434,7 @@ function Store.Remove<T>(Proxy: { T }, Pos: number?): T?
 	end
 	const LengthLocal = #Target
 	if Pos ~= nil then
-		ValidatePos(Pos, LengthLocal)
+		ValidatePosition(Pos, LengthLocal)
 	end
 	if LengthLocal == 0 then
 		return nil
@@ -439,7 +442,7 @@ function Store.Remove<T>(Proxy: { T }, Pos: number?): T?
 	const Idx = Pos or LengthLocal
 	const Removed = table.remove(Target, Idx)
 	TeardownDisplaced(Proxy, Target, Removed)
-	ResyncIndices(getmetatable(Proxy :: any), Idx, LengthLocal, true)
+	ResynchronizeIndices(getmetatable(Proxy :: any), Idx, LengthLocal, true)
 	return Removed
 end
 --[[
@@ -452,11 +455,11 @@ function Store.Move<T>(Proxy: { T }, From: number, To: number)
 		return
 	end
 	const LengthLocal = #Target
-	ValidatePos(From, LengthLocal)
-	ValidatePos(To, LengthLocal)
+	ValidatePosition(From, LengthLocal)
+	ValidatePosition(To, LengthLocal)
 	if From ~= To then
 		table.insert(Target, To, table.remove(Target, From))
-		ResyncIndices(getmetatable(Proxy :: any), math.min(From, To), math.max(From, To), false)
+		ResynchronizeIndices(getmetatable(Proxy :: any), math.min(From, To), math.max(From, To), false)
 	end
 end
 
@@ -526,14 +529,14 @@ const function IndexOldElements(
 	Rk: string,
 	SplitAt: number,
 	Span: number,
-	OldElems: { [number]: any },
+	PreviousElements: { [number]: any },
 	OldByKey: { [any]: any },
 	Matched: { [any]: boolean }
 )
 	for I = 1, Span do
 		const El = rawget(Target, I)
 		if I >= SplitAt and El ~= nil then
-			OldElems[I] = El
+			PreviousElements[I] = El
 		end
 		if type(El) == "table" then
 			if I < SplitAt then
@@ -552,13 +555,13 @@ const function TeardownUnmatched(
 	Target: { [any]: any },
 	SplitAt: number,
 	Span: number,
-	OldElems: { [number]: any },
+	PreviousElements: { [number]: any },
 	Matched: { [any]: boolean },
 	Retained: { [any]: boolean }
 )
 	local HasRetained = false
 	for I = SplitAt, Span do
-		const El = OldElems[I]
+		const El = PreviousElements[I]
 		if type(El) ~= "table" or Matched[El] then
 			continue
 		end
@@ -586,22 +589,24 @@ const function ReconcileArrayKeyed(
 	Rk: string,
 	Seen: { [any]: boolean }
 ): (number, boolean)
-	const OldLen, NewLen = #Target, #NewData
-	const Span = if OldLen > NewLen then OldLen else NewLen
+	const PreviousLength, UpdatedLength = #Target, #NewData
+	const Span = if PreviousLength > UpdatedLength then PreviousLength else UpdatedLength
 	KeyScratchDepth += 1
 	const Sc = KeyScratchPool[KeyScratchDepth]
-		or { OldElems = {}, OldByKey = {}, Matched = {}, SeenKeys = {}, Retained = {} }
+		or { PreviousElements = {}, OldByKey = {}, Matched = {}, SeenKeys = {}, Retained = {} }
 	KeyScratchPool[KeyScratchDepth] = Sc
-	const OldElems, OldByKey, Matched, SeenKeys, Retained =
-		Sc.OldElems, Sc.OldByKey, Sc.Matched, Sc.SeenKeys, Sc.Retained
+	const PreviousElements, OldByKey, Matched, SeenKeys, Retained =
+		Sc.PreviousElements, Sc.OldByKey, Sc.Matched, Sc.SeenKeys, Sc.Retained
 	local Structural = false
-	const SplitAt = if OldLen == NewLen then ReconcilePrefixInPlace(Target, NewData, Rk, Span, SeenKeys, Seen) else 1
+	const SplitAt = if PreviousLength == UpdatedLength
+		then ReconcilePrefixInPlace(Target, NewData, Rk, Span, SeenKeys, Seen)
+		else 1
 	if SplitAt > Span then
 		table.clear(SeenKeys)
 		KeyScratchDepth -= 1
 		return Span, false
 	end
-	IndexOldElements(Target, Rk, SplitAt, Span, OldElems, OldByKey, Matched)
+	IndexOldElements(Target, Rk, SplitAt, Span, PreviousElements, OldByKey, Matched)
 	for I = SplitAt, Span do
 		const RawNew = ToRaw(rawget(NewData, I))
 		local Placed = RawNew
@@ -618,8 +623,8 @@ const function ReconcileArrayKeyed(
 					SeenKeys[Ks] = true
 				end
 				Reuse = OldByKey[Ks]
-			elseif IsPlainMutable(OldElems[I]) and rawget(OldElems[I], Rk) == nil then
-				Reuse = OldElems[I]
+			elseif IsPlainMutable(PreviousElements[I]) and rawget(PreviousElements[I], Rk) == nil then
+				Reuse = PreviousElements[I]
 			end
 			if Reuse ~= nil and IsPlainMutable(Reuse) then
 				Matched[Reuse], Placed = true, Reuse
@@ -639,7 +644,7 @@ const function ReconcileArrayKeyed(
 			end
 		end
 	end
-	TeardownUnmatched(Proxy, Target, SplitAt, Span, OldElems, Matched, Retained)
+	TeardownUnmatched(Proxy, Target, SplitAt, Span, PreviousElements, Matched, Retained)
 	ClearScratch(Sc)
 	KeyScratchDepth -= 1
 	return Span, Structural
@@ -658,31 +663,32 @@ function ReconcileTable(
 	Seen[Target] = true
 	const MetaLocal: Meta? = if Proxy ~= nil then getmetatable(Proxy) :: Meta else nil
 	const LenTracker = if MetaLocal ~= nil then MetaLocal.LenTracker else nil
-	const OldLen = if LenTracker ~= nil then #Target else 0
-	local Structural, ArrayLen = false, 0
+	const PreviousLength = if LenTracker ~= nil then #Target else 0
+	local Structural, ArrayLength = false, 0
 	if rawget(Target, 1) ~= nil or rawget(NewData, 1) ~= nil then
 		if Rk ~= nil then
-			ArrayLen, Structural = ReconcileArrayKeyed(Proxy, MetaLocal, Target, NewData, Rk, Seen)
+			ArrayLength, Structural = ReconcileArrayKeyed(Proxy, MetaLocal, Target, NewData, Rk, Seen)
 		elseif Proxy ~= nil then
-			ArrayLen = math.max(#Target, #NewData)
-			for I = 1, ArrayLen do
-				Structural = ReconcileLeaf(Proxy, MetaLocal, Target, I, ToRaw(rawget(NewData, I)), nil, Seen) or Structural
+			ArrayLength = math.max(#Target, #NewData)
+			for I = 1, ArrayLength do
+				Structural = ReconcileLeaf(Proxy, MetaLocal, Target, I, ToRaw(rawget(NewData, I)), nil, Seen)
+					or Structural
 			end
 		end
 	end
-	for KeyLocal, NewVal in NewData do
-		if not IsArrayIdx(KeyLocal, ArrayLen) and rawget(Target, KeyLocal) ~= NewVal then
-			Structural = ReconcileLeaf(Proxy, MetaLocal, Target, KeyLocal, ToRaw(NewVal), Rk, Seen) or Structural
+	for KeyLocal, IncomingValue in NewData do
+		if not IsArrayIdx(KeyLocal, ArrayLength) and rawget(Target, KeyLocal) ~= IncomingValue then
+			Structural = ReconcileLeaf(Proxy, MetaLocal, Target, KeyLocal, ToRaw(IncomingValue), Rk, Seen) or Structural
 		end
 	end
 	for KeyLocal in Target do
-		if not IsArrayIdx(KeyLocal, ArrayLen) and rawget(NewData, KeyLocal) == nil then
+		if not IsArrayIdx(KeyLocal, ArrayLength) and rawget(NewData, KeyLocal) == nil then
 			Structural = true
 			ReconcileLeaf(Proxy, MetaLocal, Target, KeyLocal, nil, Rk, Seen)
 		end
 	end
 	if Structural and MetaLocal ~= nil then
-		NotifyTrackers(MetaLocal, LenTracker ~= nil and #Target ~= OldLen)
+		NotifyTrackers(MetaLocal, LenTracker ~= nil and #Target ~= PreviousLength)
 	end
 end
 --[[
@@ -696,7 +702,14 @@ function Store.Reconcile<T>(Proxy: T & {}, NewData: T, KeyLocal: string?): T
 	SeenDepth += 1
 	const Seen, PrevKeyDepth = SeenPool[SeenDepth] or {}, KeyScratchDepth
 	SeenPool[SeenDepth] = Seen
-	const Succeeded, Failure = (pcall :: (...any) -> (boolean, any))(ReconcileTable, Proxy, Target, ToRaw(NewData), KeyLocal, Seen)
+	const Succeeded, Failure = (pcall :: (...any) -> (boolean, any))(
+		ReconcileTable,
+		Proxy,
+		Target,
+		ToRaw(NewData),
+		KeyLocal,
+		Seen
+	)
 	while KeyScratchDepth > PrevKeyDepth do
 		ClearScratch(KeyScratchPool[KeyScratchDepth])
 		KeyScratchDepth -= 1

@@ -3,7 +3,7 @@
 InterfacerPrimitives: headless UI primitives and shared Roblox coordinators for Interfacer.
 
 ```luau
-local press = InterfacerPrimitives.Pressable.new(button, { onPress = save })
+local press = InterfacerPrimitives.Pressable.New(button, { onPress = save })
 ```
 ]]
 
@@ -30,6 +30,22 @@ const Swipe = require("@self/Swipe")
 const TextMeasure = require("@self/TextMeasure")
 const Ticker = require("@self/Ticker")
 const TouchControls = require("@self/TouchControls")
+const Dialog = require("@self/Dialog")
+export type ModalStack = Dialog.Stack
+export type Dialog = Dialog.Dialog
+export type DialogOptions = Dialog.Options
+export type DialogFactory = Dialog.Render
+const VirtualCollection = require("@self/VirtualCollection")
+const ReusableVirtualCollection = require("@self/ReusableVirtualCollection")
+export type VirtualCollection = VirtualCollection.Collection
+export type VirtualRow<Item> = VirtualCollection.Row<Item>
+export type VirtualLayout = VirtualCollection.Layout
+export type VirtualCollectionOptions<Item> = VirtualCollection.Options<Item>
+export type ReusableCollection = ReusableVirtualCollection.Collection
+export type ReusableCell<Item> = ReusableVirtualCollection.Cell<Item>
+export type CellAssignment<Item> = ReusableVirtualCollection.Assignment<Item>
+export type CellDefinition<Item> = ReusableVirtualCollection.Definition<Item>
+export type ReusableCollectionOptions<Item> = ReusableVirtualCollection.Options<Item>
 const Virtualizer = require("@self/Virtualizer")
 const Visible = require("@self/Visible")
 const WindowManager = require("@self/WindowManager")
@@ -55,67 +71,67 @@ Portal handle returned by `Interfacer.Portal`.
 ]]
 export type Portal = Interfacer.Portal
 --[[
-Pointer drag options accepted by `Adjust.drag`.
+Pointer drag options accepted by `Adjust.Drag`.
 ]]
 export type AdjustDragOptions = Adjust.DragOptions
 --[[
-Keyboard/gamepad step options accepted by `Adjust.keys`.
+Keyboard/gamepad step options accepted by `Adjust.Keys`.
 ]]
 export type AdjustKeyOptions = Adjust.KeyOptions
 --[[
-Reactive controllable state handle returned by `Controllable.value` and `Controllable.field`.
+Reactive controllable state handle returned by `Controllable.Value` and `Controllable.Field`.
 ]]
 export type Controllable<T> = Controllable.Controllable<T>
 --[[
-Boolean open-state handle returned by `Controllable.open`.
+Boolean open-state handle returned by `Controllable.Open`.
 ]]
 export type ControllableOpen = Controllable.Open
 --[[
-Draft text controller handle returned by `Controllable.draft`.
+Draft text controller handle returned by `Controllable.Draft`.
 ]]
 export type Draft = Controllable.Draft
 --[[
-Options accepted by `Controllable.draft`.
+Options accepted by `Controllable.Draft`.
 ]]
 export type DraftOptions = Controllable.DraftOptions
 --[[
-Single or multi-selection value (`string | { string } | nil`) manipulated by `Controllable.list`.
+Single or multi-selection value (`string | { string } | nil`) manipulated by `Controllable.List`.
 ]]
 export type ListValue = Controllable.ListValue
 --[[
-Selection rules accepted by `Controllable.list` helpers.
+Selection rules accepted by `Controllable.List` helpers.
 ]]
 export type ListOptions = Controllable.ListOptions
 --[[
-CoreGui hide request descriptor accepted by `CoreGui.hide`.
+CoreGui hide request descriptor accepted by `CoreGui.Hide`.
 ]]
 export type CoreGuiRequest = CoreGui.Request
 --[[
-Immutable snapshot of hidden CoreGui elements exposed by `CoreGui.state`.
+Immutable snapshot of hidden CoreGui elements exposed by `CoreGui.State`.
 ]]
 export type CoreGuiSnapshot = CoreGui.Snapshot
 --[[
-Layer handle returned by `DismissableLayer.new`.
+Layer handle returned by `DismissableLayer.New`.
 ]]
 export type DismissableLayer = DismissableLayer.Layer
 --[[
-Options accepted by `DismissableLayer.new`.
+Options accepted by `DismissableLayer.New`.
 ]]
 export type DismissableLayerOptions = DismissableLayer.Options
 --[[
-Trigger reason (`"outside" | "escape"`) passed to `DismissableLayerOptions.onDismiss`.
+Trigger reason (`"outside" | "escape"`) passed to `DismissableLayerOptions.OnDismiss`.
 ]]
 export type DismissReason = DismissableLayer.Reason
 --[[
-Focus configuration accepted by `DismissableLayer.new`.
+Focus configuration accepted by `DismissableLayer.New`.
 ]]
 export type DismissableFocus = DismissableLayer.Focus
 --[[
-Drag controller handle returned by `Drag.new`.
+Drag controller handle returned by `Drag.New`.
 ]]
 export type Drag = Drag.Drag
 --[[
-Options accepted by `Drag.new`.
+Options accepted by `Drag.New`.
 ]]
 export type DragOptions = Drag.Options
 --[[
@@ -127,47 +143,47 @@ Axis constraint type re-exported from `Drag.Axis`.
 ]]
 export type DragAxis = Drag.Axis
 --[[
-Focus scope handle returned by `Focus.scope`.
+Focus scope handle returned by `Focus.Scope`.
 ]]
 export type FocusScope = Focus.ScopeHandle
 --[[
-Options accepted by `Focus.scope`.
+Options accepted by `Focus.Scope`.
 ]]
 export type FocusScopeOptions = Focus.ScopeOptions
 --[[
-Region focus handle returned by `Focus.within`.
+Region focus handle returned by `Focus.Within`.
 ]]
 export type FocusWithin = Focus.WithinHandle
 --[[
-Options accepted by `Focus.within`.
+Options accepted by `Focus.Within`.
 ]]
 export type FocusWithinOptions = Focus.WithinOptions
 --[[
-Roving-focus controller handle returned by `Focus.roving`.
+Roving-focus controller handle returned by `Focus.Roving`.
 ]]
 export type RovingFocus = Focus.RovingHandle
 --[[
-Options accepted by `Focus.roving`.
+Options accepted by `Focus.Roving`.
 ]]
 export type RovingFocusOptions = Focus.RovingOptions
 --[[
-Keyboard navigation orientation (`"vertical" | "horizontal" | "both"`) accepted by `Focus.roving`.
+Keyboard navigation orientation (`"vertical" | "horizontal" | "both"`) accepted by `Focus.Roving`.
 ]]
 export type RovingOrientation = Focus.RovingOrientation
 --[[
-Instance-keyed handle registry returned by `Handles.new`, automatically dropping entries on `Destroying`.
+Instance-keyed handle registry returned by `Handles.New`, automatically dropping entries on `Destroying`.
 ]]
 export type Handles<K, V> = Handles.Handles<K, V>
 --[[
-Registered shortcut handle returned by `Hotkeys.bind`.
+Registered shortcut handle returned by `Hotkeys.Bind`.
 ]]
 export type Hotkey = Hotkeys.Binding
 --[[
-Options accepted by `Hotkeys.bind`.
+Options accepted by `Hotkeys.Bind`.
 ]]
 export type HotkeysOptions = Hotkeys.Options
 --[[
-Parsed key-combination descriptor from `Hotkeys.parse`.
+Parsed key-combination descriptor from `Hotkeys.Parse`.
 ]]
 export type HotkeyCombo = Hotkeys.Combo
 --[[
@@ -175,27 +191,27 @@ Registered shortcut entry exposed by `Hotkeys` introspection.
 ]]
 export type HotkeyEntry = Hotkeys.Entry
 --[[
-Roblox `InputBinding` or structural binding table accepted by `Hotkeys.fromBinding`, `formatBinding`, and `applyBinding`.
+Roblox `InputBinding` or structural binding table accepted by `Hotkeys.FromBinding`, `formatBinding`, and `applyBinding`.
 ]]
 export type InputBindingLike = Hotkeys.InputBindingLike
 --[[
-Callback signature accepted by `Input.onInputBegan` and related listeners.
+Callback signature accepted by `Input.OnInputBegan` and related listeners.
 ]]
 export type InputCallback = Input.InputCallback
 --[[
-Callback signature accepted by `Input.onSelectedChanged`.
+Callback signature accepted by `Input.OnSelectedChanged`.
 ]]
 export type SelectedCallback = Input.SelectedCallback
 --[[
-Callback signature accepted by `Input.onWindowFocusReleased`.
+Callback signature accepted by `Input.OnWindowFocusReleased`.
 ]]
 export type FocusLostCallback = Input.FocusLostCallback
 --[[
-Callback signature accepted by `Input.onChatFocusChanged`.
+Callback signature accepted by `Input.OnChatFocusChanged`.
 ]]
 export type ChatFocusCallback = Input.ChatFocusCallback
 --[[
-Hover behavior options accepted by `Interact.hover`.
+Hover behavior options accepted by `Interact.Hover`.
 ]]
 export type HoverOptions = Interact.HoverOptions
 --[[
@@ -211,7 +227,7 @@ Viewport edge inset record `{ left, top, right, bottom }` used by `LayerHost`.
 ]]
 export type LayerEdges = LayerHost.Edges
 --[[
-Provider options accepted by `LayerHost.provide`.
+Provider options accepted by `LayerHost.Provide`.
 ]]
 export type LayerProvideOptions = LayerHost.ProvideOptions
 --[[
@@ -223,31 +239,31 @@ Full-layer fill frame geometry `{ position, size, inset }` computed by `LayerHos
 ]]
 export type LayerFill = LayerHost.Fill
 --[[
-Topbar-aware fullscreen viewport bounds returned by `LayerHost.fullscreenBounds`.
+Topbar-aware fullscreen viewport bounds returned by `LayerHost.FullscreenBounds`.
 ]]
 export type LayerFullscreenBounds = LayerHost.FullscreenBounds
 --[[
-Options accepted by `LayoutReady.reveal`.
+Options accepted by `LayoutReady.Reveal`.
 ]]
 export type LayoutReadyOptions = LayoutReady.Options
 --[[
-Shared reactive lookup cache handle returned by `LookupCache.new`.
+Shared reactive lookup cache handle returned by `LookupCache.New`.
 ]]
 export type LookupCache<K, V> = LookupCache.Cache<K, V>
 --[[
-Overlay group handle returned by `Overlay.group`.
+Overlay group handle returned by `Overlay.Group`.
 ]]
 export type OverlayGroup = Overlay.Group
 --[[
-Options accepted by `Overlay.holdModal`.
+Options accepted by `Overlay.HoldModal`.
 ]]
 export type OverlayHoldModalOptions = Overlay.HoldModalOptions
 --[[
-Axis constraint (`"x" | "y"`) accepted by `Pointer.follow`.
+Axis constraint (`"x" | "y"`) accepted by `Pointer.Follow`.
 ]]
 export type PointerAxis = Pointer.Axis
 --[[
-Options accepted by `Pointer.follow`.
+Options accepted by `Pointer.Follow`.
 ]]
 export type PointerFollowOptions = Pointer.FollowOptions
 --[[
@@ -271,27 +287,27 @@ Alignment along the anchor side (`"start" | "center" | "end"`) accepted by `Popp
 ]]
 export type PopperAlign = Popper.Align
 --[[
-Stateless positioning options accepted by `Popper.compute`.
+Stateless positioning options accepted by `Popper.Compute`.
 ]]
 export type PopperOptions = Popper.Options
 --[[
-Reactive positioning options accepted by `Popper.attach`.
+Reactive positioning options accepted by `Popper.Attach`.
 ]]
 export type PopperAttachOptions = Popper.AttachOptions
 --[[
-Reactive placement handle returned by `Popper.attach`.
+Reactive placement handle returned by `Popper.Attach`.
 ]]
 export type PopperAttached = Popper.Attached
 --[[
-Button interaction handle returned by `Pressable.new`.
+Button interaction handle returned by `Pressable.New`.
 ]]
 export type Pressable = Pressable.Pressable
 --[[
-Options accepted by `Pressable.new`.
+Options accepted by `Pressable.New`.
 ]]
 export type PressableOptions = Pressable.Options
 --[[
-Ambient configuration table accepted by `Pressable.provide`.
+Ambient configuration table accepted by `Pressable.Provide`.
 ]]
 export type PressableConfig = Pressable.Config
 --[[
@@ -307,15 +323,15 @@ Hit-target padding mode (`"auto" | "compact" | boolean`) accepted by `Pressable`
 ]]
 export type HitTargetMode = Pressable.HitTargetMode
 --[[
-Options accepted by `Pressable.secondary`.
+Options accepted by `Pressable.Secondary`.
 ]]
 export type SecondaryOptions = Pressable.SecondaryOptions
 --[[
-Swipe recognizer handle returned by `Swipe.new`.
+Swipe recognizer handle returned by `Swipe.New`.
 ]]
 export type Swipe = Swipe.Swipe
 --[[
-Options accepted by `Swipe.new`.
+Options accepted by `Swipe.New`.
 ]]
 export type SwipeOptions = Swipe.Options
 --[[
@@ -323,7 +339,7 @@ Detected swipe direction (`"left" | "right" | "up" | "down"`).
 ]]
 export type SwipeDirection = Swipe.Direction
 --[[
-Allowed swipe axes (`"x" | "y" | "both"`) accepted by `Swipe.new`.
+Allowed swipe axes (`"x" | "y" | "both"`) accepted by `Swipe.New`.
 ]]
 export type SwipeAxis = Swipe.Axis
 --[[
@@ -331,11 +347,11 @@ Text measurement options accepted by `TextMeasure`.
 ]]
 export type TextMeasureOptions = TextMeasure.Options
 --[[
-Per-item text and optional typography override accepted by `TextMeasure.maxWidth`.
+Per-item text and optional typography override accepted by `TextMeasure.MaxWidth`.
 ]]
 export type TextMeasureEntry = TextMeasure.Entry
 --[[
-Disconnect callback returned by `Ticker.frame`, `Ticker.render`, and `Ticker.every`.
+Disconnect callback returned by `Ticker.Frame`, `Ticker.Render`, and `Ticker.Every`.
 ]]
 export type TickerStop = Ticker.Stop
 --[[
@@ -343,7 +359,7 @@ Screen-pixel bounding rectangle `{ left, top, right, bottom }` exposed by `Touch
 ]]
 export type TouchArea = TouchControls.Area
 --[[
-Virtualized list/grid handle returned by `Virtualizer.mount`.
+Virtualized list/grid handle returned by `Virtualizer.Mount`.
 ]]
 export type Virtualizer = Virtualizer.Virtualizer
 --[[
@@ -351,15 +367,15 @@ Scroll alignment target (`"start" | "center" | "end" | "nearest"`) accepted by `
 ]]
 export type VirtualizerAlign = Virtualizer.Align
 --[[
-Stateless layout calculation options accepted by `Virtualizer.layout`.
+Stateless layout calculation options accepted by `Virtualizer.Layout`.
 ]]
 export type VirtualizerLayoutOptions = Virtualizer.LayoutOptions
 --[[
-Reactive virtualizer options accepted by `Virtualizer.mount`.
+Reactive virtualizer options accepted by `Virtualizer.Mount`.
 ]]
 export type VirtualizerOptions = Virtualizer.Options
 --[[
-Computed list/grid layout metrics returned by `Virtualizer.layout`.
+Computed list/grid layout metrics returned by `Virtualizer.Layout`.
 ]]
 export type VirtualizerLayout = Virtualizer.Layout
 --[[
@@ -371,19 +387,19 @@ Persisted window position, size, and maximized state record used by `WindowManag
 ]]
 export type WindowGeometry = WindowManager.Geometry
 --[[
-Registered window descriptor accepted by `WindowManager.register`.
+Registered window descriptor accepted by `WindowManager.Register`.
 ]]
 export type WindowEntry = WindowManager.Entry
 --[[
-Keep-clear region record exposed by `WindowManager.clearing`.
+Keep-clear region record exposed by `WindowManager.Clearing`.
 ]]
 export type WindowClear = WindowManager.Clear
 --[[
-Geometry persistence configuration accepted by `WindowManager.configure`.
+Geometry persistence configuration accepted by `WindowManager.Configure`.
 ]]
 export type WindowManagerConfig = WindowManager.Config
 --[[
-Window coordinator instance type returned by `WindowManager.new`.
+Window coordinator instance type returned by `WindowManager.New`.
 ]]
 export type WindowManagerInstance = WindowManager.Manager
 
@@ -484,6 +500,10 @@ const InterfacerPrimitives = table.freeze({
 	Virtualized scrolling list and grid range/offset calculator.
 	]]
 	Virtualizer = Virtualizer,
+	ModalStack = Dialog.ModalStack,
+	Dialog = Dialog.New,
+	VirtualCollection = VirtualCollection.New,
+	ReusableVirtualCollection = ReusableVirtualCollection.New,
 	--[[
 	Reactive on-screen, clip-aware, and ancestry visibility tracker for `GuiObject` hierarchies.
 	]]

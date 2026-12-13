@@ -76,9 +76,9 @@ const function SetStatus(self: Data, Loading: boolean, Failure: string?, StateLo
 	self.Error:Set(Failure)
 	self.State:Set(StateLocal)
 end
-const function RunFetcher(self: Data, Input: any, CurrentId: number, Refetching: any)
+const function RunFetcher(self: Data, Input: any, CurrentRequestIdentifier: number, Refetching: any)
 	const Succeeded, Result = pcall(self._fetcher, Input, Raw(self.Data), Refetching)
-	if CurrentId ~= self._fetchId then
+	if CurrentRequestIdentifier ~= self._fetchId then
 		return
 	end
 	if Succeeded then
@@ -105,7 +105,9 @@ Async.__index = Async
 const function New(SourceLocal: any, Fetcher: any, InitialValue: any): Async<any>
 	const HasSrc = type(Fetcher) == "function"
 	const Source, Fetch, Init =
-		if HasSrc then SourceLocal else nil, if HasSrc then Fetcher else SourceLocal, if HasSrc then InitialValue else Fetcher
+		if HasSrc then SourceLocal else nil,
+		if HasSrc then Fetcher else SourceLocal,
+		if HasSrc then InitialValue else Fetcher
 	const self: any = setmetatable({
 		Data = Signal(Init),
 		Error = Signal(nil :: string?),

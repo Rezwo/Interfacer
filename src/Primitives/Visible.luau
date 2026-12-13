@@ -1,13 +1,13 @@
 --!strict
 --[[
 Event-driven screen visibility queries and reactive nodes for Roblox instances. Checks `GuiObject.Visible` and
-`LayerCollector.Enabled` up the ancestry chain (and clipping bounds for `Visible.onScreen`) without frame polling.
+`LayerCollector.Enabled` up the ancestry chain (and clipping bounds for `Visible.OnScreen`) without frame polling.
 Headless environments have no screen, so `now` and `onScreen` return `true` and `new` starts `true`.
 
 ```luau
-local shown = Visible.new(frame) -- Node<boolean>, owned by the caller's scope
-if Visible.now(button) then ... end
-if Visible.onScreen(anchor) then ... end
+local shown = Visible.New(frame) -- Node<boolean>, owned by the caller's scope
+if Visible.Now(button) then ... end
+if Visible.OnScreen(anchor) then ... end
 ```
 ]]
 
@@ -166,7 +166,7 @@ function Visible.ClipRect(Object: GuiObject, Root: Instance?): (Vector2?, Vector
 end
 
 --[[
-Returns `true` if `object` is visible and `point` (in viewport coordinates) lies within `Visible.clipRect(object, root)`.
+Returns `true` if `object` is visible and `point` (in viewport coordinates) lies within `Visible.ClipRect(object, root)`.
 ]]
 function Visible.InClip(Object: GuiObject, Point: Vector2, Root: Instance?): boolean
 	const Succeeded, Left, Top, Right, Bottom = ComputeClipBounds(Object, Root, false)
@@ -177,7 +177,7 @@ function Visible.InClip(Object: GuiObject, Point: Vector2, Root: Instance?): boo
 end
 
 --[[
-Returns `true` if `object` is visible (`Visible.now(object, root?)`) and its clipped rectangle intersects every
+Returns `true` if `object` is visible (`Visible.Now(object, root?)`) and its clipped rectangle intersects every
 ancestor `ScrollingFrame`, `CanvasGroup`, and `ClipsDescendants` container up to `root`. Touching an edge counts as
 visible; reads absolute bounds once without subscribing to changes.
 ]]
@@ -269,7 +269,7 @@ const function VisibleLocal(Object: Instance, Root: Instance?): Interfacer.Node<
 end
 
 --[[
-Creates a reactive `Interfacer.Node<boolean>` tracking whether `object` is visible (`Visible.now(object, root?)`). Subscribes
+Creates a reactive `Interfacer.Node<boolean>` tracking whether `object` is visible (`Visible.Now(object, root?)`). Subscribes
 to ancestor `Visible`, `Enabled`, and `AncestryChanged` signals without frame polling, and cleans up on `Destroying` or
 active scope teardown.
 ]]
@@ -397,7 +397,7 @@ end
 const function Noop() end
 
 --[[
-Invokes `fn()` once as soon as `object` is visible (`Visible.now(object, root?)`) — immediately if already visible, or
+Invokes `fn()` once as soon as `object` is visible (`Visible.Now(object, root?)`) — immediately if already visible, or
 on the first visible transition. Returns an idempotent cancel callback (also cleaned up on `Destroying` or active scope
 teardown).
 ]]

@@ -603,7 +603,7 @@ test(
 			signalBehavior = "Immediate",
 			datatypes = Compat,
 		})
-		const fluxCompat = require("@flux/Compat") :: any
+		const fluxCompat = require("@interfacer/Compat") :: any
 		const prevInst = fluxCompat.Instance
 		fluxCompat.Instance = simEnv.Instance
 
@@ -710,7 +710,7 @@ test(
 )
 
 test("layer host · prunes custom-root plugin watches on pruneHost and backdrop Destroy", function()
-	const fluxCompat = require("@flux/Compat") :: any
+	const fluxCompat = require("@interfacer/Compat") :: any
 	const prevInst = fluxCompat.Instance
 	const prevTypeof = fluxCompat.TypeOf
 	const pluginGui: any = {

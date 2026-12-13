@@ -13,20 +13,20 @@ const Enum = Interfacer.Compat.Enum
 const Warn: (string) -> () = (warn :: any) or print
 
 --[[
-Listener callback registered with `Input.onInputBegan` or `Input.onInputEnded`.
+Listener callback registered with `Input.OnInputBegan` or `Input.OnInputEnded`.
 ]]
 export type InputCallback = (input: InputObject, processed: boolean, source: PluginGui?) -> ()
 --[[
-Listener callback registered with `Input.onSelectedChanged`, receiving `(selected, previous)`.
+Listener callback registered with `Input.OnSelectedChanged`, receiving `(selected, previous)`.
 ]]
 export type SelectedCallback = (selected: GuiObject?, previous: GuiObject?) -> ()
 --[[
-Listener callback registered with `Input.onWindowFocusReleased`, receiving the unfocused `PluginGui` (or `nil` for the
+Listener callback registered with `Input.OnWindowFocusReleased`, receiving the unfocused `PluginGui` (or `nil` for the
 main viewport).
 ]]
 export type FocusLostCallback = (source: PluginGui?) -> ()
 --[[
-Listener callback registered with `Input.onChatFocusChanged`, receiving whether Roblox chat input is focused.
+Listener callback registered with `Input.OnChatFocusChanged`, receiving whether Roblox chat input is focused.
 ]]
 export type ChatFocusCallback = (focused: boolean) -> ()
 
@@ -641,7 +641,9 @@ const function WatchPluginInstance(Root: Instance): () -> ()
 			const GetChildrenLocal: any = (PluginGuiLocal :: any).GetChildren
 			const Descendants: { Instance } = if type(GetDesc) == "function"
 				then (GetDesc :: (any) -> { Instance })(PluginGuiLocal)
-				elseif type(GetChildrenLocal) == "function" then (GetChildrenLocal :: (any) -> { Instance })(PluginGuiLocal)
+				elseif type(GetChildrenLocal) == "function" then (GetChildrenLocal :: (any) -> { Instance })(
+					PluginGuiLocal
+				)
 				else {}
 			for Index = 1, #Descendants do
 				const Descendant = Descendants[Index]
@@ -699,7 +701,9 @@ const function WatchPluginInstance(Root: Instance): () -> ()
 						if not Inside then
 							UnwatchInputSink(Child)
 						end
-						if ChildBound[Child] and (not Inside or not ShouldBindPluginDescendant(Child, PluginGuiLocal)) then
+						if
+							ChildBound[Child] and (not Inside or not ShouldBindPluginDescendant(Child, PluginGuiLocal))
+						then
 							DetachDescendant(Child)
 						end
 					end)

@@ -158,7 +158,7 @@ const _modelNode: Node<any>? = Interfacer.ModelNode(model)
 const _isModel: boolean = Interfacer.IsModel(model)
 type SplitProps = { Label: string, hint: string?, Name: string }
 const splitProps: SplitProps = { Label = "Save", Name = "Button" }
-const OWN: { "label" | "hint" } = { "label", "hint" }
+const OWN: { "Label" | "hint" } = { "Label", "hint" }
 const own, rest = Interfacer.Split(splitProps, OWN)
 const _own: string = own.Label
 const _hint: string? = own.hint
@@ -171,11 +171,11 @@ const _schemaRest: string = schemaRest.Name
 const inlineOwn = Interfacer.Split({ Label = "Inline", Name = "Btn" }, SCHEMA)
 const _inlineLabel: string = inlineOwn.Label
 const _inlineHint: string? = inlineOwn.hint
-const loose = Interfacer.Split(splitProps, { "label" })
+const loose = Interfacer.Split(splitProps, { "Label" })
 const _loose: string? = loose.Label
 const cloned: SplitProps = Interfacer.Split(splitProps)
 const _clonedLabel: string = cloned.Label
-const g1, g2, gRest = Interfacer.Split(splitProps, { "label" }, { "hint" })
+const g1, g2, gRest = Interfacer.Split(splitProps, { "Label" }, { "hint" })
 const _g1: string? = g1.Label
 const _g2: string? = g2.hint
 const _gRest: string? = gRest.Name

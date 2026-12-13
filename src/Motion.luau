@@ -4,7 +4,9 @@
 Spring and tween animations (`spring`, `tween`) stepped once per frame.
 
 ```luau
-const width = Interfacer.Spring(function() return if open() then 300 else 0 end)
+const width = Interfacer.Spring(function()
+    return if open() then 300 else 0
+end)
 ```
 ]]
 
@@ -210,8 +212,15 @@ const function UnpackSeq(TLocal: { number }, Stride: number, IsColor: boolean): 
 		const BLocal = (Index - 1) * Stride
 		Previous = if Index == 1 then 0 elseif Index == Count then 1 else Math_clamp(TLocal[BLocal + 1], Previous, 1)
 		SeqScratch[Index] = if IsColor
-			then (Compat.ColorSequenceKeypoint :: any).new(Previous, Oklab_toRGB(TLocal[BLocal + 2], TLocal[BLocal + 3], TLocal[BLocal + 4], true))
-			else (Compat.NumberSequenceKeypoint :: any).new(Previous, TLocal[BLocal + 2], Math_max(TLocal[BLocal + 3], 0))
+			then (Compat.ColorSequenceKeypoint :: any).new(
+				Previous,
+				Oklab_toRGB(TLocal[BLocal + 2], TLocal[BLocal + 3], TLocal[BLocal + 4], true)
+			)
+			else (Compat.NumberSequenceKeypoint :: any).new(
+				Previous,
+				TLocal[BLocal + 2],
+				Math_max(TLocal[BLocal + 3], 0)
+			)
 	end
 	const Result = if IsColor
 		then (Compat.ColorSequence :: any).new(SeqScratch)
@@ -247,7 +256,8 @@ const function Pack(TLocal: { number }, V: any, Ts: string): { number }
 	elseif Ts == "ColorSequence" then
 		for Index, Key in V.Keypoints do
 			const BLocal = (Index - 1) * 4
-			TLocal[BLocal + 1], TLocal[BLocal + 2], TLocal[BLocal + 3], TLocal[BLocal + 4] = Key.Time, RgbToOklab(Key.Value)
+			TLocal[BLocal + 1], TLocal[BLocal + 2], TLocal[BLocal + 3], TLocal[BLocal + 4] =
+				Key.Time, RgbToOklab(Key.Value)
 		end
 	elseif Ts == "ColorSequenceKeypoint" then
 		TLocal[1], TLocal[2], TLocal[3], TLocal[4] = V.Time, RgbToOklab(V.Value)
@@ -289,7 +299,10 @@ const function UnpackTyped(Ts: string, TLocal: { number }, M: Motion?): any
 	elseif Ts == "ColorSequence" then
 		return UnpackSeq(TLocal, 4, true)
 	elseif Ts == "ColorSequenceKeypoint" then
-		return (Compat.ColorSequenceKeypoint :: any).new(Math_clamp(TLocal[1], 0, 1), Oklab_toRGB(TLocal[2], TLocal[3], TLocal[4], true))
+		return (Compat.ColorSequenceKeypoint :: any).new(
+			Math_clamp(TLocal[1], 0, 1),
+			Oklab_toRGB(TLocal[2], TLocal[3], TLocal[4], true)
+		)
 	elseif Ts == "NumberSequence" then
 		return UnpackSeq(TLocal, 3, false)
 	end
@@ -315,7 +328,11 @@ const function BounceOut(TLocal: number): number
 		elseif TLocal < 2 / 2.75 then 1.5 / 2.75
 		elseif TLocal < 2.5 / 2.75 then 2.25 / 2.75
 		else 2.625 / 2.75
-	const O = if TLocal < 1 / 2.75 then 0 elseif TLocal < 2 / 2.75 then 0.75 elseif TLocal < 2.5 / 2.75 then 0.9375 else 0.984375
+	const O = if TLocal < 1 / 2.75
+		then 0
+		elseif TLocal < 2 / 2.75 then 0.75
+		elseif TLocal < 2.5 / 2.75 then 0.9375
+		else 0.984375
 	const U = TLocal - D
 	return 7.5625 * U * U + O
 end
@@ -456,7 +473,16 @@ const function ActivateSpring(S: EngineSpring, NodeLocal: any?)
 	ActiveSpringN += 1
 	const Index = ActiveSpringN
 	ActiveSprings[Index], ActiveSpringIdx[S], SpNode[Index], SpVal[Index], SpTar[Index], SpVel[Index], SpFreq[Index], SpDamp[Index], SpKind[Index], SpCnt[Index] =
-		S, Index, if NodeLocal ~= nil then NodeLocal else S.Node, S.Value, S.Target, S.Vel, S.Frequency, S.Damping, S.Kind, S.Count
+		S,
+		Index,
+		if NodeLocal ~= nil then NodeLocal else S.Node,
+		S.Value,
+		S.Target,
+		S.Vel,
+		S.Frequency,
+		S.Damping,
+		S.Kind,
+		S.Count
 	OnActivate(ActiveSpringN == 1 and #ActiveTweens == 0)
 end
 const function DeactivateSpring(S: EngineSpring)
@@ -470,7 +496,14 @@ const function DeactivateSpring(S: EngineSpring)
 		const Last = ActiveSprings[Count]
 		ActiveSprings[Idx], ActiveSpringIdx[Last] = Last, Idx
 		SpNode[Idx], SpVal[Idx], SpTar[Idx], SpVel[Idx], SpFreq[Idx], SpDamp[Idx], SpKind[Idx], SpCnt[Idx] =
-			SpNode[Count], SpVal[Count], SpTar[Count], SpVel[Count], SpFreq[Count], SpDamp[Count], SpKind[Count], SpCnt[Count]
+			SpNode[Count],
+			SpVal[Count],
+			SpTar[Count],
+			SpVel[Count],
+			SpFreq[Count],
+			SpDamp[Count],
+			SpKind[Count],
+			SpCnt[Count]
 	end
 	ActiveSprings[Count], SpNode[Count], SpVal[Count], SpTar[Count], SpVel[Count], ActiveSpringIdx[S] =
 		nil :: any, nil, nil :: any, nil :: any, nil :: any, nil
@@ -589,7 +622,12 @@ function Engine.SetupSpring(S: EngineSpring, Freq: number?, Damp: number?, Activ
 		ActivateSpring(S, NodeLocal)
 	end
 end
-function Engine.SetupTween(Tw: EngineTween, TweenInfoLocal: (TweenInfo | TweenConfig)?, Activate: boolean?, NodeLocal: any?)
+function Engine.SetupTween(
+	Tw: EngineTween,
+	TweenInfoLocal: (TweenInfo | TweenConfig)?,
+	Activate: boolean?,
+	NodeLocal: any?
+)
 	const Info = NormalizeTweenInfo(TweenInfoLocal)
 	const Dly = Math_max(Info.DelayTime, 0)
 	Tw.Info, Tw.Ease, Tw.Elapsed, Tw.StartTime, Tw.RepeatsLeft, Tw.Reversing, Tw.ReducedMotion =
@@ -618,7 +656,12 @@ function Engine.NewSpring(
 	Engine.SetupSpring(S, Freq, Damp, false)
 	return S
 end
-function Engine.NewTween(CountLocal: number, Ts: string, NodeLocal: any, TweenInfoLocal: (TweenInfo | TweenConfig)?): EngineTween
+function Engine.NewTween(
+	CountLocal: number,
+	Ts: string,
+	NodeLocal: any,
+	TweenInfoLocal: (TweenInfo | TweenConfig)?
+): EngineTween
 	const Tw = NewBase(TYPE_TWEEN, CountLocal, Ts, NodeLocal)
 	Tw.Start = table.create(CountLocal, 0)
 	Engine.SetupTween(Tw, TweenInfoLocal, false)
@@ -819,7 +862,11 @@ const function EmitMotionValue(M: Motion, Kind: number, V: { number }, NodeLocal
 		if M.Q1 ~= ALocal or M.Q2 ~= BLocal then
 			const Diff = M.Q1 ~= nil
 			M.Q1, M.Q2 = ALocal, BLocal
-			SetNode(NodeLocal, if Kind == KIND_UDIM then UDim_new(ALocal, BLocal) else Vector2_new(ALocal, BLocal), Diff)
+			SetNode(
+				NodeLocal,
+				if Kind == KIND_UDIM then UDim_new(ALocal, BLocal) else Vector2_new(ALocal, BLocal),
+				Diff
+			)
 		end
 	elseif Kind == KIND_VECTOR3 then
 		const ALocal, BLocal, C = V[1], V[2], V[3]
@@ -883,7 +930,8 @@ const function StepActiveSprings(DeltaTime: number)
 			SnapMotionToTarget(MotionLocal, nil, nil, nil, SpNode[Index])
 			continue
 		end
-		const CountLocal, Kind, NodeLocal, Target, ValueLocal, MVel = SpCnt[Index], SpKind[Index], SpNode[Index], SpTar[Index], SpVal[Index], SpVel[Index]
+		const CountLocal, Kind, NodeLocal, Target, ValueLocal, MVel =
+			SpCnt[Index], SpKind[Index], SpNode[Index], SpTar[Index], SpVal[Index], SpVel[Index]
 		local IsSleeping = true
 		if FiniteDt then
 			const F, D = SpFreq[Index], SpDamp[Index]
@@ -917,7 +965,10 @@ end
 @native
 function Engine.Step(DeltaTime: number?)
 	const TimeLocal, PrevClock = ClockLocal(), LastClock
-	const RawDt = if DeltaTime ~= nil then DeltaTime elseif PrevClock ~= nil and TimeLocal >= PrevClock then (TimeLocal - PrevClock) else 0
+	const RawDt = if DeltaTime ~= nil
+		then DeltaTime
+		elseif PrevClock ~= nil and TimeLocal >= PrevClock then (TimeLocal - PrevClock)
+		else 0
 	const StepDt = if type(RawDt) == "number" and RawDt == RawDt and RawDt > 0 then RawDt else 0
 	LastClock = TimeLocal
 	const NextNow = Engine.Now + StepDt
@@ -1311,7 +1362,7 @@ const MotionModule = {
 		[tween](https://flux.kohl.gg/guide/motion/tween) by `dt` seconds (or the elapsed time since the previous step).
 		Springs step with a numerically stable analytical matrix across extreme damping ratios and time steps, and each
 		tween tracks its own relative elapsed time rather than a shared global clock epoch. Wired to `RunService`
-		automatically in Roblox, so call this directly only in tests (`Interfacer.Motion.step(1 / 60)`).
+		automatically in Roblox, so call this directly only in tests (`Interfacer.Motion.Step(1 / 60)`).
 		]]
 		Step = Engine.Step,
 	}),
@@ -1323,11 +1374,13 @@ const MotionModule = {
 Creates a [node](https://flux.kohl.gg/guide/concepts/signals) that animates toward `target` using a numerically stable
 analytical harmonic oscillator across extreme damping ratios and time steps (`frequency` in Hz and `damping` ratio both
 default to `1` and may be reactive). Retargets preserve current velocity, and non-finite goal components are guarded
-against producing `NaN`. Pass `reducedMotion = false` to opt out of `Flags.reducedMotion` and
-`Responsive.reducedMotion`, or `true` to snap retargets immediately.
+against producing `NaN`. Pass `reducedMotion = false` to opt out of `Flags.ReducedMotion` and
+`Responsive.ReducedMotion`, or `true` to snap retargets immediately.
 
 ```luau
-const size = Interfacer.Spring(function() return if open() then 300 else 0 end, 4)
+const size = Interfacer.Spring(function()
+    return if open() then 300 else 0
+end, 4)
 ```
 ]]
 function MotionModule.Spring<A>(

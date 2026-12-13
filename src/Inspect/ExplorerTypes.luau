@@ -1,7 +1,7 @@
 --!strict
 --[[
 Explorer and property panel data contracts and helpers: `ExplorerNode` and `ExplorerAdapter` for trees,
-`PropertyInfo` and `PropertyAdapter` for property lists (`InstanceProperties.adapter` builds one over live
+`PropertyInfo` and `PropertyAdapter` for property lists (`InstanceProperties.Adapter` builds one over live
 instances), sibling filtering/sorting (`arrange`), Studio category ordering (`CATEGORIES`, `group`), multi-selection
 property intersection (`merge`), and attribute name validation (`validateAttributeName`).
 ]]
@@ -27,7 +27,7 @@ export type ExplorerNode = {
 }
 
 --[[
-Filtering and sorting callbacks accepted by `ExplorerTypes.arrange`.
+Filtering and sorting callbacks accepted by `ExplorerTypes.Arrange`.
 ]]
 export type ArrangeOptions = {
 	Sort: ((a: ExplorerNode, b: ExplorerNode) -> boolean)?,
@@ -233,12 +233,12 @@ export type ExplorerAdapter = ExplorerAdapterBase & {
 }
 
 --[[
-One grouped category heading (`category`) and its ordered `PropertyInfo` entries returned by `ExplorerTypes.group`.
+One grouped category heading (`category`) and its ordered `PropertyInfo` entries returned by `ExplorerTypes.Group`.
 ]]
 export type PropertySectionGroup = { Category: string, Items: { PropertyInfo } }
 
 --[[
-Optional localized or custom validation error messages accepted by `ExplorerTypes.validateAttributeName`.
+Optional localized or custom validation error messages accepted by `ExplorerTypes.ValidateAttributeName`.
 ]]
 export type AttributeNameStrings = {
 	read NameEmpty: string?,
@@ -325,7 +325,7 @@ const ExplorerTypes = {
 }
 
 --[[
-Filters hidden siblings from `list` (unless `options.showHidden == true`) and sorts with `options.sort`.
+Filters hidden siblings from `list` (unless `options.ShowHidden == true`) and sorts with `options.Sort`.
 Callbacks that error are ignored safely without dropping items or throwing.
 ]]
 function ExplorerTypes.Arrange(List: { ExplorerNode }, Options: ArrangeOptions?): { ExplorerNode }

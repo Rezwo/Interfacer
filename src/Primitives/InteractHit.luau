@@ -60,7 +60,10 @@ end
 
 const function PointIn(XLocal: number, YLocal: number, Object: GuiObject): boolean
 	const Position, Size = Object.AbsolutePosition, Object.AbsoluteSize
-	return XLocal >= Position.X and XLocal <= Position.X + Size.X and YLocal >= Position.Y and YLocal <= Position.Y + Size.Y
+	return XLocal >= Position.X
+		and XLocal <= Position.X + Size.X
+		and YLocal >= Position.Y
+		and YLocal <= Position.Y + Size.Y
 end
 
 const function GuisAt(Root: any, XLocal: number, YLocal: number): { GuiObject }?

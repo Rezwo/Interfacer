@@ -2,11 +2,11 @@
 --!optimize 2
 --[[
 Press behavior for a `GuiButton`: activation by mouse, touch, gamepad A, and Enter/Space on a selected button, ambient
-feedback via `Pressable.provide`, disabled state gating, and optional long-press and hold-to-repeat support. Exposes
+feedback via `Pressable.Provide`, disabled state gating, and optional long-press and hold-to-repeat support. Exposes
 `hover`, `press`, gamepad `selected`, and `disabled` nodes.
 
 ```luau
-local pressable = Pressable.new(button, { disabled = props.disabled, onPress = save })
+local pressable = Pressable.New(button, { disabled = props.Disabled, onPress = save })
 ```
 ]]
 
@@ -24,7 +24,7 @@ const UDim2 = Interfacer.Compat.UDim2
 const Vector2 = Interfacer.Compat.Vector2
 
 --[[
-Feedback event emitted to `Config.onFeedback` or `Options.onFeedback` when a button is hovered or pressed.
+Feedback event emitted to `Config.OnFeedback` or `Options.OnFeedback` when a button is hovered or pressed.
 ]]
 export type FeedbackEvent = {
 	Kind: "press" | "hover",
@@ -34,7 +34,7 @@ export type FeedbackEvent = {
 }
 
 --[[
-Ambient configuration provided through `Pressable.provide` to descendant `Pressable` and `Adjust` controls.
+Ambient configuration provided through `Pressable.Provide` to descendant `Pressable` and `Adjust` controls.
 ]]
 export type Config = {
 	HitTarget: Interfacer.Reactive<number>?,
@@ -42,7 +42,7 @@ export type Config = {
 }
 
 --[[
-Configuration passed to `Pressable.new`.
+Configuration passed to `Pressable.New`.
 ]]
 export type Options = {
 	Disabled: Interfacer.Reactive<boolean>?,
@@ -72,7 +72,7 @@ export type Options = {
 }
 
 --[[
-Configuration passed to `Pressable.secondary`.
+Configuration passed to `Pressable.Secondary`.
 ]]
 export type SecondaryOptions = {
 	--[[
@@ -91,13 +91,13 @@ export type SecondaryOptions = {
 }
 
 --[[
-Sizing preset passed to `Pressable.target` and `Pressable.hitArea`: `"auto"`, `"compact"` (capped at 32px), or `false`
+Sizing preset passed to `Pressable.Target` and `Pressable.HitArea`: `"auto"`, `"compact"` (capped at 32px), or `false`
 to disable expansion.
 ]]
 export type HitTargetMode = "auto" | "compact" | boolean
 
 --[[
-Interactive button handle returned by `Pressable.new` and `Pressable.of`.
+Interactive button handle returned by `Pressable.New` and `Pressable.Of`.
 ]]
 export type Pressable = {
 	--[[
@@ -113,7 +113,7 @@ export type Pressable = {
 	]]
 	read Selected: Interfacer.Node<boolean>,
 	--[[
-	Read-only boolean node reflecting `Options.disabled`.
+	Read-only boolean node reflecting `Options.Disabled`.
 	]]
 	read Disabled: Interfacer.Node<boolean>,
 	--[[
@@ -199,7 +199,10 @@ const function DefaultHitTarget(): number
 	return if Interfacer.Responsive.Input:Get() == "touch" then DEFAULT_TOUCH_TARGET else 0
 end
 
-const function DesiredHitTarget(Mode: Interfacer.Reactive<HitTargetMode>?, Configured: Interfacer.Reactive<number>?): number
+const function DesiredHitTarget(
+	Mode: Interfacer.Reactive<HitTargetMode>?,
+	Configured: Interfacer.Reactive<number>?
+): number
 	const Kind = Interfacer.Read(Mode)
 	if Kind == false then
 		return 0
@@ -211,7 +214,7 @@ end
 
 --[[
 Provides ambient `hitTarget` and `onFeedback` configuration to all `Pressable` and `Adjust` controls constructed inside
-`fn()`, merging with any enclosing `Pressable.provide` config.
+`fn()`, merging with any enclosing `Pressable.Provide` config.
 ]]
 function Pressable.Provide<R>(ConfigLocal: Config, Fn: () -> R): R
 	const Parent = ConfigContext:Get()
@@ -226,7 +229,7 @@ function Pressable.Provide<R>(ConfigLocal: Config, Fn: () -> R): R
 end
 
 --[[
-Returns `true` when an ambient `onFeedback` handler is active via `Pressable.provide`.
+Returns `true` when an ambient `onFeedback` handler is active via `Pressable.Provide`.
 ]]
 function Pressable.Configured(): boolean
 	const Cfg = ConfigContext:Get()
@@ -234,7 +237,7 @@ function Pressable.Configured(): boolean
 end
 
 --[[
-Dispatches `event` to the enclosing `Pressable.provide` `onFeedback` handler if one is active.
+Dispatches `event` to the enclosing `Pressable.Provide` `onFeedback` handler if one is active.
 ]]
 function Pressable.EmitFeedback(Event: FeedbackEvent)
 	const Cfg = ConfigContext:Get()
@@ -295,7 +298,8 @@ const function PressableLocal(Button: GuiButton, OptionsLocal: Options?, Held: I
 	end
 	const Opts: Options = OptionsLocal or EMPTY_OPTS
 	const AmbientLocal = ConfigContext:Get()
-	const Handler: ((FeedbackEvent) -> ())? = Opts.OnFeedback or (if AmbientLocal ~= nil then AmbientLocal.OnFeedback else nil)
+	const Handler: ((FeedbackEvent) -> ())? = Opts.OnFeedback
+		or (if AmbientLocal ~= nil then AmbientLocal.OnFeedback else nil)
 	const RawHitArea = Opts.HitArea
 	const HitAreaNode: Interfacer.Node<GuiButton?>? = if RawHitArea and Interfacer.IsNode(RawHitArea)
 		then RawHitArea :: any
@@ -512,10 +516,11 @@ const function PressableLocal(Button: GuiButton, OptionsLocal: Options?, Held: I
 		if HasHitArea then
 			const BuiltScope, Nodes = Interfacer.WithOwner(
 				nil,
-				function(): (
-					Interfacer.Scope,
-					{ Rev: Interfacer.State<number>, Hover: Interfacer.Node<boolean>, Press: Interfacer.Node<boolean> }
-				)
+				function(): (Interfacer.Scope, {
+					Rev: Interfacer.State<number>,
+					Hover: Interfacer.Node<boolean>,
+					Press: Interfacer.Node<boolean>,
+				})
 					return Interfacer.Scope(function()
 						const Rev = Interfacer.Signal(0)
 						const H = Interfacer.Computed(function(): boolean
@@ -605,15 +610,17 @@ const function PressableLocal(Button: GuiButton, OptionsLocal: Options?, Held: I
 				const BuiltScope, Nodes = Interfacer.WithOwner(
 					nil,
 					function(): (Interfacer.Scope, { Hover: Interfacer.Node<boolean>, Press: Interfacer.Node<boolean> })
-						return Interfacer.Scope(function(): { Hover: Interfacer.Node<boolean>, Press: Interfacer.Node<boolean> }
-							const AHover = Interact.Hover(TargetArea)
-							const APress = Interact.Press(TargetArea)
-							if (TargetArea :: any).InputBegan ~= nil then
-								Interfacer.Cleanup(TargetArea.InputBegan:Connect(OnInputBegan))
+						return Interfacer.Scope(
+							function(): { Hover: Interfacer.Node<boolean>, Press: Interfacer.Node<boolean> }
+								const AHover = Interact.Hover(TargetArea)
+								const APress = Interact.Press(TargetArea)
+								if (TargetArea :: any).InputBegan ~= nil then
+									Interfacer.Cleanup(TargetArea.InputBegan:Connect(OnInputBegan))
+								end
+								Interfacer.Cleanup(TargetArea.Activated:Connect(OnActivated))
+								return { Hover = AHover, Press = APress }
 							end
-							Interfacer.Cleanup(TargetArea.Activated:Connect(OnActivated))
-							return { Hover = AHover, Press = APress }
-						end)
+						)
 					end
 				)
 				AreaScope = BuiltScope
@@ -914,7 +921,7 @@ const function PressableLocal(Button: GuiButton, OptionsLocal: Options?, Held: I
 end
 
 --[[
-Looks up the live `Pressable` handle registered for `instance` (or its `Options.as` alias), returning `nil` if none is
+Looks up the live `Pressable` handle registered for `instance` (or its `Options.As` alias), returning `nil` if none is
 attached.
 ]]
 function Pressable.Of(InstanceLocal: Instance): Pressable?
@@ -922,14 +929,14 @@ function Pressable.Of(InstanceLocal: Instance): Pressable?
 end
 
 --[[
-Dimension provider accepted by `Pressable.hitArea`: either a single square side getter `() -> number` or separate
+Dimension provider accepted by `Pressable.HitArea`: either a single square side getter `() -> number` or separate
 `width` and `height` getters.
 ]]
 export type HitAreaTarget = (() -> number) | { Width: () -> number, Height: () -> number }
 
 --[[
 Lazily builds a centered invisible `TextButton` hit-target expander as a `Interfacer.Node<TextButton?>` sized to at least
-the resolved minimum touch target bounds in offset pixels. Mounts zero `TextButton` instances or `Geometry.track`
+the resolved minimum touch target bounds in offset pixels. Mounts zero `TextButton` instances or `Geometry.Track`
 watchers while the resolved `hitTarget` is `<= 0`.
 ]]
 function Pressable.HitArea(
@@ -940,7 +947,9 @@ function Pressable.HitArea(
 ): Interfacer.Node<TextButton?>
 	const Cfg = ConfigContext:Get()
 	const Configured = if HitTargetOverride ~= nil then HitTargetOverride elseif Cfg ~= nil then Cfg.HitTarget else nil
-	if Mode == false or (Configured ~= nil and not Interfacer.IsReactive(Configured) and (Configured :: number) <= 0) then
+	if
+		Mode == false or (Configured ~= nil and not Interfacer.IsReactive(Configured) and (Configured :: number) <= 0)
+	then
 		return Interfacer.Signal(nil :: TextButton?) :: Interfacer.Node<TextButton?>
 	end
 	local WidthOf: () -> number
@@ -1040,7 +1049,7 @@ end
 
 --[[
 Attaches secondary-action listeners (right-click, touch long-press, and gamepad `ButtonX` when selected) to `target`
-(both `GuiButton` and non-`GuiButton` `GuiObject` targets) and invokes `options.onSecondary(position)` when triggered.
+(both `GuiButton` and non-`GuiButton` `GuiObject` targets) and invokes `options.OnSecondary(position)` when triggered.
 On `Pressable` targets (including non-`GuiButton` aliases), touch long-press consumes the active press. Returns an
 idempotent detach function registered with `Destroying` and the active Interfacer scope.
 ]]
@@ -1075,7 +1084,11 @@ function Pressable.Secondary(Target: GuiObject, OptionsLocal: SecondaryOptions):
 	if IS_ROBLOX then
 		const function ActivatedLocal(InputLocal: InputObject)
 			const TouchLocal = InputLocal.UserInputType == Enum.UserInputType.Touch
-			if Detached or Interfacer.Read(OptionsLocal.Disabled) == true or (TouchLocal and OptionsLocal.LongPress == false) then
+			if
+				Detached
+				or Interfacer.Read(OptionsLocal.Disabled) == true
+				or (TouchLocal and OptionsLocal.LongPress == false)
+			then
 				return
 			end
 			if InputLocal.KeyCode == Enum.KeyCode.ButtonX then
@@ -1111,7 +1124,11 @@ function Pressable.Secondary(Target: GuiObject, OptionsLocal: SecondaryOptions):
 				table.insert(
 					Connections,
 					Target.TouchLongPress:Connect(function(Positions: { Vector2 }, StateLocal: Enum.UserInputState)
-						if Detached or Interfacer.Read(OptionsLocal.Disabled) == true or StateLocal ~= Enum.UserInputState.Begin then
+						if
+							Detached
+							or Interfacer.Read(OptionsLocal.Disabled) == true
+							or StateLocal ~= Enum.UserInputState.Begin
+						then
 							return
 						end
 						const Pos = Positions[1]

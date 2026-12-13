@@ -5,14 +5,14 @@ Controlled, uncontrolled, and two-way state for inputs, overlays, formatted draf
 selections. A component reads `value` and calls `set`; the caller picks the mode through its props.
 
 ```luau
-local checked = Controllable.field(props, "checked", false) -- checked, defaultChecked, onCheckedChange
+local checked = Controllable.Field(props, "Checked", false) -- checked, DefaultChecked, OnCheckedChange
 ```
 ]]
 
 const Interfacer = require("../Core")
 
 --[[
-Prop descriptor accepted by `Controllable.value`.
+Prop descriptor accepted by `Controllable.Value`.
 ]]
 export type Props<T> = {
 	-- A value, node, or getter (controlled), or `Interfacer.Model(signal)` (two-way).
@@ -22,7 +22,7 @@ export type Props<T> = {
 }
 
 --[[
-Reactive controllable state handle returned by `Controllable.value` and `Controllable.field`.
+Reactive controllable state handle returned by `Controllable.Value` and `Controllable.Field`.
 ]]
 export type Controllable<T> = {
 	--[[
@@ -102,7 +102,7 @@ const function ControllableLocal<T>(Properties: Props<T>, Fallback: T): Controll
 end
 
 --[[
-Prop descriptor accepted by `Controllable.open`.
+Prop descriptor accepted by `Controllable.Open`.
 ]]
 export type OpenProps = {
 	read Open: unknown,
@@ -111,7 +111,7 @@ export type OpenProps = {
 }
 
 --[[
-Boolean open-state handle returned by `Controllable.open`.
+Boolean open-state handle returned by `Controllable.Open`.
 ]]
 export type Open = {
 	--[[
@@ -131,13 +131,13 @@ export type Open = {
 	]]
 	read Close: () -> (),
 	--[[
-	Toggles the current open state (`setOpen(not open:peek())`).
+	Toggles the current open state (`setOpen(not open:Peek())`).
 	]]
 	read Toggle: () -> (),
 }
 
 --[[
-Configuration options accepted by `Controllable.draft`.
+Configuration options accepted by `Controllable.Draft`.
 ]]
 export type DraftOptions = {
 	-- Formatted text representation read reactively so the field follows external value changes.
@@ -151,7 +151,7 @@ export type DraftOptions = {
 }
 
 --[[
-Draft text handle returned by `Controllable.draft`.
+Draft text handle returned by `Controllable.Draft`.
 ]]
 export type Draft = {
 	--[[
@@ -163,7 +163,7 @@ export type Draft = {
 	]]
 	read Editing: Interfacer.Node<boolean>,
 	--[[
-	Updates `text` to the typed string and forwards it to `options.input`.
+	Updates `text` to the typed string and forwards it to `options.Input`.
 	]]
 	read Set: (text: string) -> (),
 	--[[
@@ -171,7 +171,7 @@ export type Draft = {
 	]]
 	read Focus: () -> (),
 	--[[
-	Clears focus, passes `(text, typed)` to `options.commit`, and resets `text` unless `commit` returns `true`.
+	Clears focus, passes `(text, typed)` to `options.Commit`, and resets `text` unless `commit` returns `true`.
 	]]
 	read Commit: () -> (),
 	--[[
@@ -179,7 +179,7 @@ export type Draft = {
 	]]
 	read Reset: () -> (),
 	--[[
-	Stops tracking `options.format` and disposes the draft's reactive nodes.
+	Stops tracking `options.Format` and disposes the draft's reactive nodes.
 	]]
 	read Destroy: (self: unknown) -> (),
 }
@@ -190,7 +190,7 @@ Single selected value, list of selected values, or `nil` when nothing is selecte
 export type ListValue = string | { string } | nil
 
 --[[
-Configuration for `Controllable.list` helpers controlling single vs. multi-selection, required constraints, and sort
+Configuration for `Controllable.List` helpers controlling single vs. multi-selection, required constraints, and sort
 order.
 ]]
 export type ListOptions = {
@@ -269,7 +269,7 @@ end
 
 --[[
 Removes all occurrences of `entry` from `current` according to `options`, returning `current` unchanged if `entry` is
-absent or `options.required` blocks removing the last value.
+absent or `options.Required` blocks removing the last value.
 ]]
 function ListHelpers.Remove(Current: ListValue, Entry: string, Options: ListOptions?): ListValue
 	const Opts: ListOptions = Options or EMPTY_LIST_OPTIONS
@@ -318,8 +318,8 @@ end
 
 --[[
 Returns `current` with `entry` toggled according to `options`.
-Single mode toggles between `entry` and `nil`; multi mode inserts `entry` (stably ordered by `options.order` when
-provided) or removes all occurrences of `entry`. Returns `current` unchanged when `options.required` blocks removing the
+Single mode toggles between `entry` and `nil`; multi mode inserts `entry` (stably ordered by `options.Order` when
+provided) or removes all occurrences of `entry`. Returns `current` unchanged when `options.Required` blocks removing the
 last value, so `next ~= current` indicates a change.
 ]]
 function ListHelpers.Toggle(Current: ListValue, Entry: string, Options: ListOptions?): ListValue
@@ -372,27 +372,27 @@ end
 const Controllable = {}
 
 --[[
-Creates a `Controllable<T>` from `props.value`, `props.defaultValue`, and `props.onValueChange`, falling back to
+Creates a `Controllable<T>` from `props.Value`, `props.DefaultValue`, and `props.OnValueChange`, falling back to
 `fallback` when `defaultValue` is `nil`.
 ]]
 Controllable.Value = ControllableLocal
 
 --[[
-Creates a `Controllable<T>` from a named prop `key` and its partners: `field(props, "checked", false)` reads
-`checked`, `defaultChecked`, and `onCheckedChange`.
+Creates a `Controllable<T>` from a named prop `key` and its partners: `field(props, "Checked", false)` reads
+`checked`, `DefaultChecked`, and `OnCheckedChange`.
 ]]
 function Controllable.Field<P, T>(Properties: P, Key: string, Fallback: T): Controllable<T>
 	const Suffix = string.upper(string.sub(Key, 1, 1)) .. string.sub(Key, 2)
 	const Named = Properties :: any
 	return ControllableLocal({
 		Value = Named[Key],
-		DefaultValue = Named[`default{Suffix}`],
-		OnValueChange = Named[`on{Suffix}Change`],
+		DefaultValue = Named[`Default{Suffix}`],
+		OnValueChange = Named[`On{Suffix}Change`],
 	}, Fallback)
 end
 
 --[[
-Creates an `Open` handle from `options.open`, `options.defaultOpen`, and `options.onOpenChange`, defaulting to `false`.
+Creates an `Open` handle from `options.Open`, `options.DefaultOpen`, and `options.OnOpenChange`, defaulting to `false`.
 ]]
 function Controllable.Open(Options: OpenProps): Open
 	const Source = Options.Open
@@ -456,7 +456,7 @@ function Controllable.Open(Options: OpenProps): Open
 end
 
 --[[
-Creates a `Draft` text controller bound to `options.format`, cleaning up automatically under an active scope.
+Creates a `Draft` text controller bound to `options.Format`, cleaning up automatically under an active scope.
 Displays the formatted value until typed into, preserves user-typed edits while focused, and commits on blur or Enter
 without mistaking external value updates on an untouched focused field for user edits.
 ]]

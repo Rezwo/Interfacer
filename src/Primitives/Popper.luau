@@ -2,11 +2,11 @@
 --!optimize 2
 --[[
 Positions a floating element (menu, popover, tooltip) relative to an anchor: side and alignment, gap, viewport flip
-and edge shift, and an arrow pointing at the anchor. `Popper.compute` performs pure rectangle math; `Popper.attach`
+and edge shift, and an arrow pointing at the anchor. `Popper.Compute` performs pure rectangle math; `Popper.Attach`
 subscribes to live instance geometry and returns reactive placement nodes.
 
 ```luau
-local placement = Popper.compute({ anchor = anchorRect, size = floatSize, viewport = screen, side = "bottom" })
+local placement = Popper.Compute({ anchor = anchorRect, size = floatSize, viewport = screen, side = "bottom" })
 ```
 ]]
 
@@ -39,7 +39,7 @@ Alignment along the chosen `Side` (`"start"`, `"center"`, or `"end"`).
 export type Align = "start" | "center" | "end"
 
 --[[
-Rectangle inputs and positioning policy passed to `Popper.compute`.
+Rectangle inputs and positioning policy passed to `Popper.Compute`.
 ]]
 export type Options = {
 	--[[
@@ -89,7 +89,7 @@ export type Options = {
 }
 
 --[[
-Computed coordinates, resolved `side` and `align`, optional arrow base offset, and viewport fit returned by `Popper.compute`.
+Computed coordinates, resolved `side` and `align`, optional arrow base offset, and viewport fit returned by `Popper.Compute`.
 ]]
 export type Placement = {
 	x: number,
@@ -97,7 +97,7 @@ export type Placement = {
 	Side: Side,
 	Align: Align,
 	--[[
-	Arrow base position relative to the floating element's top-left corner, when `Options.arrow` is provided.
+	Arrow base position relative to the floating element's top-left corner, when `Options.Arrow` is provided.
 	]]
 	Arrow: { x: number, y: number }?,
 	--[[
@@ -125,14 +125,18 @@ const function Place(Opts: Options, SideLocal: Side, AlignLocal: Align): (number
 	const AnchorLocal, SizeLocal = Opts.Anchor, Opts.Size
 	const OffsetLocal, AlignOffset = Opts.Offset or 0, Opts.AlignOffset or 0
 	if IsVertical(SideLocal) then
-		const YLocal = if SideLocal == "top" then AnchorLocal.y - SizeLocal.Height - OffsetLocal else AnchorLocal.y + AnchorLocal.Height + OffsetLocal
+		const YLocal = if SideLocal == "top"
+			then AnchorLocal.y - SizeLocal.Height - OffsetLocal
+			else AnchorLocal.y + AnchorLocal.Height + OffsetLocal
 		const XLocal = if AlignLocal == "start"
 			then AnchorLocal.x
 			elseif AlignLocal == "end" then AnchorLocal.x + AnchorLocal.Width - SizeLocal.Width
 			else AnchorLocal.x + (AnchorLocal.Width - SizeLocal.Width) / 2
 		return XLocal + AlignOffset, YLocal
 	end
-	const XLocal = if SideLocal == "left" then AnchorLocal.x - SizeLocal.Width - OffsetLocal else AnchorLocal.x + AnchorLocal.Width + OffsetLocal
+	const XLocal = if SideLocal == "left"
+		then AnchorLocal.x - SizeLocal.Width - OffsetLocal
+		else AnchorLocal.x + AnchorLocal.Width + OffsetLocal
 	const YLocal = if AlignLocal == "start"
 		then AnchorLocal.y
 		elseif AlignLocal == "end" then AnchorLocal.y + AnchorLocal.Height - SizeLocal.Height
@@ -154,7 +158,7 @@ const function MainOverflow(Opts: Options, SideLocal: Side, XLocal: number, YLoc
 end
 
 --[[
-Computes a `Placement` for `opts.size` against `opts.anchor` inside `opts.viewport`, applying optional viewport flip,
+Computes a `Placement` for `opts.Size` against `opts.Anchor` inside `opts.Viewport`, applying optional viewport flip,
 edge shift, and arrow positioning.
 ]]
 function Popper.Compute(Opts: Options): Placement
@@ -211,7 +215,7 @@ function Popper.Compute(Opts: Options): Placement
 end
 
 --[[
-Reactive positioning options passed to `Popper.attach`.
+Reactive positioning options passed to `Popper.Attach`.
 ]]
 export type AttachOptions = {
 	--[[
@@ -249,7 +253,7 @@ export type AttachOptions = {
 }
 
 --[[
-Reactive attachment handle returned by `Popper.attach`.
+Reactive attachment handle returned by `Popper.Attach`.
 ]]
 export type Attached = {
 	--[[
@@ -393,7 +397,9 @@ function Popper.Attach(AnchorLocal: GuiBase2d, Element: GuiObject, OptionsLocal:
 
 		const function UpdateGeometry()
 			const ParentLocal = Element.Parent
-			const Origin = if ParentLocal and ParentLocal:IsA("GuiBase2d") then ParentLocal.AbsolutePosition else Vector2.zero
+			const Origin = if ParentLocal and ParentLocal:IsA("GuiBase2d")
+				then ParentLocal.AbsolutePosition
+				else Vector2.zero
 			const RawScale = if ParentLocal then Geometry.ScaleOf(ParentLocal) else 1
 			const Scale = if RawScale > 0 then RawScale else 1
 			const SizeLocal = Element.AbsoluteSize

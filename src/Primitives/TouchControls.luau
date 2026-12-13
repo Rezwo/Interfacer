@@ -4,8 +4,8 @@ Tracks Roblox's touch controls (`TouchGui` and Input Action System `InputBinding
 keyboard as screen-pixel rectangles so floating UI can avoid overlapping them.
 
 ```luau
-local areas = TouchControls.areas() -- caller-owned node of { Area }, in screen pixels
-local keyboard = TouchControls.keyboard() -- caller-owned node of Area?, while the keyboard is up
+local areas = TouchControls.Areas() -- caller-owned node of { Area }, in screen pixels
+local keyboard = TouchControls.Keyboard() -- caller-owned node of Area?, while the keyboard is up
 ```
 ]]
 
@@ -457,7 +457,7 @@ end
 
 --[[
 Returns the pixel offset to add to a `GuiObject.AbsolutePosition` when comparing against `Area` rectangles.
-Uses `-root.AbsolutePosition` for a `GuiBase2d` host (falling back to `LayerHost.currentRoot()`), `Vector2.zero`
+Uses `-root.AbsolutePosition` for a `GuiBase2d` host (falling back to `LayerHost.CurrentRoot()`), `Vector2.zero`
 headless or on non-2D hosts, and `GuiService:GetGuiInset()` on the default viewport.
 ]]
 function TouchControls.Origin(Root: Instance?): Vector2

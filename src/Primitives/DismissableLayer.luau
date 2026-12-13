@@ -6,11 +6,11 @@ Dismisses a floating element on a press outside it, on Escape, or on gamepad B. 
 the dialog does.
 
 ```luau
-local layer = DismissableLayer.new(menu, {
+local layer = DismissableLayer.New(menu, {
 	onDismiss = close,
 	inside = { anchorButton }, -- presses here don't dismiss (the button toggles the menu itself)
 })
-DismissableLayer.new(drawer, { onDismiss = close, passThrough = false, focus = true })
+DismissableLayer.New(drawer, { onDismiss = close, passThrough = false, focus = true })
 ```
 ]]
 
@@ -28,12 +28,12 @@ const UDim2 = Interfacer.Compat.UDim2
 const Vector2 = Interfacer.Compat.Vector2
 
 --[[
-Trigger reason passed to `options.onDismiss` (`"outside"` or `"escape"`).
+Trigger reason passed to `options.OnDismiss` (`"outside"` or `"escape"`).
 ]]
 export type Reason = "outside" | "escape"
 
 --[[
-Extended `Focus.ScopeOptions` accepted by `DismissableLayer.new` when managing gamepad selection.
+Extended `Focus.ScopeOptions` accepted by `DismissableLayer.New` when managing gamepad selection.
 ]]
 export type Focus = Focus.ScopeOptions & {
 	-- Selection enters only while `ready` is `true`, and re-enters if selection drifted out during a gap.
@@ -41,7 +41,7 @@ export type Focus = Focus.ScopeOptions & {
 }
 
 --[[
-Configuration options accepted by `DismissableLayer.new`.
+Configuration options accepted by `DismissableLayer.New`.
 ]]
 export type Options = {
 	OnDismiss: (reason: Reason) -> (),
@@ -53,7 +53,7 @@ export type Options = {
 }
 
 --[[
-Layer handle returned by `DismissableLayer.new`.
+Layer handle returned by `DismissableLayer.New`.
 ]]
 export type Layer = {
 	--[[
@@ -61,7 +61,7 @@ export type Layer = {
 	]]
 	read Active: Interfacer.Node<boolean>,
 	--[[
-	Triggers `options.onDismiss("escape")` if the layer has not been destroyed.
+	Triggers `options.OnDismiss("escape")` if the layer has not been destroyed.
 	]]
 	read Dismiss: () -> (),
 	--[[
@@ -196,7 +196,11 @@ const function SyncGlobalListeners()
 						end
 					else
 						const EscapeLocal = EntryLocal.Options.Escape
-						if EscapeLocal ~= false and Visible.Now(EntryLocal.Element) and InputLocal ~= LastDismissInput then
+						if
+							EscapeLocal ~= false
+							and Visible.Now(EntryLocal.Element)
+							and InputLocal ~= LastDismissInput
+						then
 							const KeyCodeLocal = InputLocal.KeyCode
 							const Kind = InputLocal.UserInputType
 							const IsEsc = Kind == Enum.UserInputType.Keyboard and KeyCodeLocal == Enum.KeyCode.Escape
@@ -469,7 +473,7 @@ end
 
 --[[
 Registers `element` onto its surface dismiss stack, managing outside-press, Escape/ButtonB dismissal, optional
-pointer-blocking catchers, and optional `Focus.scope`.
+pointer-blocking catchers, and optional `Focus.Scope`.
 ]]
 function DismissableLayer.New(Element: GuiObject, OptionsLocal: Options): Layer
 	const OnDismiss = Interfacer.BindContext(OptionsLocal.OnDismiss)

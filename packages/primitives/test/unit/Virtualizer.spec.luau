@@ -228,7 +228,7 @@ test(
 			signalBehavior = "Immediate",
 			datatypes = Compat,
 		})
-		const fluxCompat = require("@flux/Compat") :: any
+		const fluxCompat = require("@interfacer/Compat") :: any
 		const prevInst = fluxCompat.Instance
 		fluxCompat.Instance = simEnv.Instance
 
@@ -612,7 +612,7 @@ test("virtualizer · size getter runs O(1) while rowSize computes variable per-r
 		signalBehavior = "Immediate",
 		datatypes = Compat,
 	})
-	const fluxCompat = require("@flux/Compat") :: any
+	const fluxCompat = require("@interfacer/Compat") :: any
 	const prevInst = fluxCompat.Instance
 	fluxCompat.Instance = simEnv.Instance
 
@@ -671,7 +671,7 @@ test("virtualizer · mount validates size/rowSize runtime contract", function()
 		signalBehavior = "Immediate",
 		datatypes = Compat,
 	})
-	const fluxCompat = require("@flux/Compat") :: any
+	const fluxCompat = require("@interfacer/Compat") :: any
 	const prevInst = fluxCompat.Instance
 	fluxCompat.Instance = simEnv.Instance
 
@@ -777,7 +777,7 @@ test("virtualizer · holdAnchor and scrollToIndex guard re-entrant CanvasPositio
 		signalBehavior = "Immediate",
 		datatypes = Compat,
 	})
-	const fluxCompat = require("@flux/Compat") :: any
+	const fluxCompat = require("@interfacer/Compat") :: any
 	const prevInst = fluxCompat.Instance
 	fluxCompat.Instance = simEnv.Instance
 
@@ -944,7 +944,7 @@ test("virtualizer · horizontal axis, grid mount, incremental prev layout reuse,
 		signalBehavior = "Immediate",
 		datatypes = Compat,
 	})
-	const fluxCompat = require("@flux/Compat") :: any
+	const fluxCompat = require("@interfacer/Compat") :: any
 	const prevInst = fluxCompat.Instance
 	fluxCompat.Instance = simEnv.Instance
 

@@ -4,13 +4,13 @@ Hosts for floating UI: one `ScreenGui` per category under `PlayerGui`, created o
 to the layer's base offset plus a 3-bucket stride (`0` content, `1` topbar, `2` overlays).
 
 ```luau
-local menu = LayerHost.portal("dropdown", Interfacer.New "Frame" { ... }) -- mounts into the host and follows LayerHost.root
+local menu = LayerHost.Portal("dropdown", Interfacer.New "Frame" { ... }) -- mounts into the host and follows LayerHost.Root
 ```
 
-Set `LayerHost.root` (or `LayerHost.provide`) to render inside a plugin widget or `SurfaceGui`: hosts become full-size
-frames ordered by `ZIndex`, since `LayerCollector`s cannot nest. Hosts scale by `LayerHost.scale` and inset by
-`LayerHost.margin` for TV overscan and VR panels; layouts read host dimensions in unscaled offset units via
-`Geometry.measure`, and screen positions divide by `Geometry.scaleOf(parent)`.
+Set `LayerHost.Root` (or `LayerHost.Provide`) to render inside a plugin widget or `SurfaceGui`: hosts become full-size
+frames ordered by `ZIndex`, since `LayerCollector`s cannot nest. Hosts scale by `LayerHost.Scale` and inset by
+`LayerHost.Margin` for TV overscan and VR panels; layouts read host dimensions in unscaled offset units via
+`Geometry.Measure`, and screen positions divide by `Geometry.ScaleOf(parent)`.
 ]]
 
 const Interfacer = require("../Core")
@@ -26,7 +26,7 @@ const UDim2 = Interfacer.Compat.UDim2
 const Vector2 = Interfacer.Compat.Vector2
 
 --[[
-Named Z-order tier accepted by `LayerHost.get`, `LayerHost.portal`, and `LayerHost.backdrop`.
+Named Z-order tier accepted by `LayerHost.Get`, `LayerHost.Portal`, and `LayerHost.Backdrop`.
 ]]
 export type LayerName =
 	| "base"
@@ -42,7 +42,7 @@ export type LayerName =
 	| "drag"
 
 --[[
-Options passed to `LayerHost.get` and `LayerHost.portal`.
+Options passed to `LayerHost.Get` and `LayerHost.Portal`.
 ]]
 export type Options = {
 	--[[
@@ -52,7 +52,7 @@ export type Options = {
 	]]
 	Base: Interfacer.Reactive<number>?,
 	--[[
-	Safe-area screen insets mode overriding `LayerHost.insets` for this host.
+	Safe-area screen insets mode overriding `LayerHost.Insets` for this host.
 	]]
 	Insets: Enum.ScreenInsets?,
 }
@@ -63,7 +63,7 @@ Edge inset distances in pixels (`left`, `top`, `right`, `bottom`).
 export type Edges = { Left: number, Top: number, Right: number, Bottom: number }
 
 --[[
-Scoped options passed to `LayerHost.provide`.
+Scoped options passed to `LayerHost.Provide`.
 ]]
 export type ProvideOptions = {
 	--[[
@@ -73,17 +73,17 @@ export type ProvideOptions = {
 }
 
 --[[
-Reserved edge padding in pixels set on `LayerHost.reserve`.
+Reserved edge padding in pixels set on `LayerHost.Reserve`.
 ]]
 export type Reserve = { Top: number, Bottom: number, Left: number, Right: number }
 
 --[[
-Full-bleed frame position, size, and inset margin emitted by `LayerHost.fill`.
+Full-bleed frame position, size, and inset margin emitted by `LayerHost.Fill`.
 ]]
 export type Fill = { Position: UDim2, Size: UDim2, Inset: number }
 
 --[[
-Topbar-aware fullscreen viewport bounds returned by `LayerHost.fullscreenBounds`.
+Topbar-aware fullscreen viewport bounds returned by `LayerHost.FullscreenBounds`.
 ]]
 export type FullscreenBounds = {
 	read Position: Vector2,
@@ -125,7 +125,8 @@ end)
 const RootContext: Interfacer.Context<Instance?> = Interfacer.Context(nil :: Instance?)
 
 -- Scoped base order override (e.g. a design system's theme layerBase).
-const BaseContext: Interfacer.Context<Interfacer.Reactive<number>?> = Interfacer.Context(nil :: Interfacer.Reactive<number>?)
+const BaseContext: Interfacer.Context<Interfacer.Reactive<number>?> =
+	Interfacer.Context(nil :: Interfacer.Reactive<number>?)
 
 const function ProvideWithArgs<T, R..., A...>(ContextValue: Interfacer.Context<T>, Value: T, Callback: (A...) -> R..., ...: A...): R...
 	if select("#", ...) == 0 then
@@ -160,14 +161,14 @@ function LayerHost.Provide<R..., A...>(Root: Instance?, Callback: (A...) -> R...
 end
 
 --[[
-Returns the currently scoped host root from `LayerHost.provide`, or `nil` when none is active.
+Returns the currently scoped host root from `LayerHost.Provide`, or `nil` when none is active.
 ]]
 function LayerHost.ScopedRoot(): Instance?
 	return RootContext:Get()
 end
 
 --[[
-Returns the active host root: the innermost `LayerHost.provide` root if present, otherwise `LayerHost.root:get()`.
+Returns the active host root: the innermost `LayerHost.Provide` root if present, otherwise `LayerHost.Root:get()`.
 ]]
 function LayerHost.CurrentRoot(): Instance?
 	return RootContext:Get() or LayerHost.Root:Get()
@@ -181,7 +182,7 @@ function LayerHost.ProvideBase<R..., A...>(BaseLocal: Interfacer.Reactive<number
 end
 
 --[[
-Returns the currently scoped base order source from `LayerHost.provide` or `LayerHost.provideBase`.
+Returns the currently scoped base order source from `LayerHost.Provide` or `LayerHost.ProvideBase`.
 ]]
 function LayerHost.CurrentBase(): Interfacer.Reactive<number>?
 	return BaseContext:Get()
@@ -307,15 +308,18 @@ LayerHost.Scale = Interfacer.WithOwner(nil, function(): Interfacer.Node<number>
 		end
 		const Viewport = Interfacer.Responsive.Viewport:Get()
 		const SafeLocal = 1 - 2 * TV_SAFE
-		return math.max(1, math.min(Viewport.X * SafeLocal / TV_LAYOUT_WIDTH, Viewport.Y * SafeLocal / TV_LAYOUT_HEIGHT))
+		return math.max(
+			1,
+			math.min(Viewport.X * SafeLocal / TV_LAYOUT_WIDTH, Viewport.Y * SafeLocal / TV_LAYOUT_HEIGHT)
+		)
 	end)
 end) :: Interfacer.Node<number>
 
 Geometry.BindScale(LayerHost.Scale)
 
 --[[
-Returns a caller-owned node tracking the unscaled viewport size of `target` (defaulting to `LayerHost.currentRoot()` or
-`Interfacer.Responsive.viewport`).
+Returns a caller-owned node tracking the unscaled viewport size of `target` (defaulting to `LayerHost.CurrentRoot()` or
+`Interfacer.Responsive.Viewport`).
 ]]
 function LayerHost.Viewport(Target: Instance?): Interfacer.Node<Vector2>
 	if Target ~= nil then
@@ -518,7 +522,8 @@ const function Collector(Root: Instance, Layer: string, BaseNum: number): Screen
 		then "overlays"
 		else "content"
 	-- Native VR projects collectors onto a world panel; keep one Sibling collector in VR so ZIndex orders cleanly.
-	const Kind = if (Category == "content" or Category == "topbar") and Interfacer.Responsive.Platform:Peek() == "vr"
+	const Kind = if (Category == "content" or Category == "topbar")
+			and Interfacer.Responsive.Platform:Peek() == "vr"
 		then "overlays"
 		else Category
 	local Gui = Group[Kind]
@@ -614,7 +619,12 @@ const function Place(Entry: Canvas)
 		Top = math.max(Top, Display.TopbarHeight)
 	end
 	local Left, Right, Bottom = SafeLocal.Left, SafeLocal.Right, SafeLocal.Bottom
-	if Entry.Gui ~= nil and not Modal and Insets ~= nil and (not NativeLocal or Interfacer.Responsive.Platform:Peek() == "vr") then
+	if
+		Entry.Gui ~= nil
+		and not Modal
+		and Insets ~= nil
+		and (not NativeLocal or Interfacer.Responsive.Platform:Peek() == "vr")
+	then
 		const Service = game:GetService("GuiService")
 		const OkFull, FullLocal = pcall(Service.GetInsetArea, Service, Enum.ScreenInsets.None)
 		const OkArea, Area =
@@ -984,7 +994,9 @@ const function PruneHost(Host: Instance, Root: Instance, BaseNum: number, Key: s
 		end
 	end
 	const ParentLocal = Host.Parent
-	const ParentGui: ScreenGui? = if ParentLocal ~= nil and OwnGui[ParentLocal] then (ParentLocal :: any) :: ScreenGui else nil
+	const ParentGui: ScreenGui? = if ParentLocal ~= nil and OwnGui[ParentLocal]
+		then (ParentLocal :: any) :: ScreenGui
+		else nil
 	Host:Destroy()
 	if ParentGui ~= nil and ParentGui.Parent ~= nil and #ParentGui:GetChildren() == 0 then
 		PruneCollector(Root, ParentGui)
@@ -1014,7 +1026,7 @@ function LayerHost.Backdrop(Layer: LayerName, BaseLocal: Interfacer.Reactive<num
 end
 
 --[[
-Acquires and pins a host canvas for `layer`. Reads `options.base` when creating the host; use `LayerHost.portal` when
+Acquires and pins a host canvas for `layer`. Reads `options.Base` when creating the host; use `LayerHost.Portal` when
 `base` changes reactively.
 ]]
 function LayerHost.Get(Layer: LayerName, OptionsLocal: Options?): Instance
@@ -1023,10 +1035,14 @@ function LayerHost.Get(Layer: LayerName, OptionsLocal: Options?): Instance
 end
 
 --[[
-Mounts `children` into the host canvas for `layer` via `Interfacer.Portal`, following reactive `LayerHost.root`,
-`options.base`, and scoped display overrides and pruning empty unpinned hosts when removed.
+Mounts `children` into the host canvas for `layer` via `Interfacer.Portal`, following reactive `LayerHost.Root`,
+`options.Base`, and scoped display overrides and pruning empty unpinned hosts when removed.
 ]]
-function LayerHost.Portal(Layer: LayerName, ChildrenLocal: Interfacer.Child | Interfacer.Children, OptionsLocal: Options?): Interfacer.Portal
+function LayerHost.Portal(
+	Layer: LayerName,
+	ChildrenLocal: Interfacer.Child | Interfacer.Children,
+	OptionsLocal: Options?
+): Interfacer.Portal
 	const Opts: Options = OptionsLocal or {}
 	const ScopedBase = ResolveBase(Opts.Base)
 	const ScopedRoot = RootContext:Get()

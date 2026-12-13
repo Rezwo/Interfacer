@@ -3,7 +3,7 @@
 Pure Roblox value schema, codecs, parsers, formatters, equality, defaults, parts, flag sets, and `CFrame` helpers.
 
 ```luau
-local valueType = ValueTypes.typeFor("float")
+local valueType = ValueTypes.TypeFor("float")
 ```
 ]]
 
@@ -132,14 +132,14 @@ function ValueTypes.FlagKind(Kind: string): Flags<Value>?
 end
 
 --[[
-Returns whether `valueType.kind` has both a registered codec and runtime constructor support in the current environment.
+Returns whether `valueType.Kind` has both a registered codec and runtime constructor support in the current environment.
 ]]
 function ValueTypes.Editable(ValueTypeLocal: ValueType): boolean
 	return CODECS[ValueTypeLocal.Kind] ~= nil and Codecs.IsAvailable(ValueTypeLocal.Kind)
 end
 
 --[[
-Returns whether `valueType.kind` supports direct typed text input editing in the current environment.
+Returns whether `valueType.Kind` supports direct typed text input editing in the current environment.
 ]]
 function ValueTypes.Typed(ValueTypeLocal: ValueType): boolean
 	const CodecLocal = CODECS[ValueTypeLocal.Kind]
@@ -147,10 +147,14 @@ function ValueTypes.Typed(ValueTypeLocal: ValueType): boolean
 end
 
 --[[
-Formats `value` using `valueType.kind`'s codec when compatible, falling back to its runtime tag codec or `tostring`.
+Formats `value` using `valueType.Kind`'s codec when compatible, falling back to its runtime tag codec or `tostring`.
 For `nil`, returns `codec.none` when defined or `""`.
 ]]
-function ValueTypes.Format(ValueLocal: Value, ValueTypeLocal: ValueType?, Describe: ((instance: Instance) -> string)?): string
+function ValueTypes.Format(
+	ValueLocal: Value,
+	ValueTypeLocal: ValueType?,
+	Describe: ((instance: Instance) -> string)?
+): string
 	if ValueLocal == nil then
 		const CodecLocal = CODECS[if ValueTypeLocal ~= nil then ValueTypeLocal.Kind else "nil"]
 		return if CodecLocal ~= nil and CodecLocal.none ~= nil then CodecLocal.none else ""

@@ -23,7 +23,7 @@ Preferred drag axis for touch disambiguation against ancestor `ScrollingFrame`s 
 export type Axis = "x" | "y"
 
 --[[
-Configuration passed to `Pointer.follow` for touch scrolling disambiguation and `PluginGui` scoping.
+Configuration passed to `Pointer.Follow` for touch scrolling disambiguation and `PluginGui` scoping.
 ]]
 export type FollowOptions = {
 	--[[

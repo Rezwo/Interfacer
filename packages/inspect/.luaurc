@@ -2,7 +2,7 @@
   "languageMode": "strict",
   "aliases": {
     "sert": "./.sert/sert/src",
-    "flux": "../../src",
-    "flux-inspect": "../../src/Inspect"
+    "interfacer": "../../src",
+    "interfacer-inspect": "../../src/Inspect"
   }
 }

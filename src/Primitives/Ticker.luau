@@ -1,11 +1,11 @@
 --!strict
 --[[
-Shared `Interfacer.Clock.connect` coordinator for continuous animations, pulses, and periodic updates. Keeps a single frame
+Shared `Interfacer.Clock.Connect` coordinator for continuous animations, pulses, and periodic updates. Keeps a single frame
 connection per phase only while active subscribers exist, and skips subscribers whose `anchor` is off-screen or whose
-`Ticker.active` context node is `false`.
+`Ticker.Active` context node is `false`.
 
 ```luau
-local stop = Ticker.frame(frame, function(step) spin(step) end)
+local stop = Ticker.Frame(frame, function(step) spin(step) end)
 ```
 ]]
 
@@ -260,7 +260,12 @@ const function WatchAnchorGeometry(SubscriberLocal: Subscriber, Refresh: () -> (
 	end
 end
 
-const function AttachWatchers(SubscriberLocal: Subscriber, OnActiveChange: () -> (), RefreshShown: () -> (), StopLocal: () -> ())
+const function AttachWatchers(
+	SubscriberLocal: Subscriber,
+	OnActiveChange: () -> (),
+	RefreshShown: () -> (),
+	StopLocal: () -> ()
+)
 	const ActiveNode = SubscriberLocal.Active
 	if ActiveNode ~= nil then
 		SubscriberLocal.UnlistenActive = Interfacer.WithOwner(nil, function()
@@ -341,7 +346,7 @@ const function Subscribe(On: Phase, Anchor: Instance?, Callback: (number, number
 end
 
 --[[
-Calls `fn(step, now)` on `Heartbeat` each frame `anchor` is visible and `Ticker.active` permits (or every frame when
+Calls `fn(step, now)` on `Heartbeat` each frame `anchor` is visible and `Ticker.Active` permits (or every frame when
 `anchor` is `nil`). Returns a `Stop` callback that unregisters on call, on `anchor.Destroying`, or on active scope teardown.
 ]]
 function Ticker.Frame(Anchor: Instance?, Callback: (step: number, now: number) -> ()): Stop
@@ -350,7 +355,7 @@ end
 
 --[[
 Calls `fn(step, now)` on `PreRender` (falling back to `Heartbeat` on servers) each frame `anchor` is visible and
-`Ticker.active` permits. Intended for camera or pointer-following updates before the frame draws.
+`Ticker.Active` permits. Intended for camera or pointer-following updates before the frame draws.
 ]]
 function Ticker.Render(Anchor: Instance?, Callback: (step: number, now: number) -> ()): Stop
 	return Subscribe(Render, Anchor, Callback)
@@ -443,8 +448,8 @@ const function SubscribeEveryTimer(Anchor: Instance?, Period: number, Callback: 
 end
 
 --[[
-Calls `fn(now)` every `seconds` while `anchor` is visible and `Ticker.active` permits, starting one period after
-subscription. Positive finite intervals run on a `Interfacer.Clock.slot()` timer (zero Heartbeat overhead while waiting) and
+Calls `fn(now)` every `seconds` while `anchor` is visible and `Ticker.Active` permits, starting one period after
+subscription. Positive finite intervals run on a `Interfacer.Clock.Slot()` timer (zero Heartbeat overhead while waiting) and
 pause/resume their remaining duration cleanly; non-positive or `NaN` intervals fall back to every `Heartbeat`; infinite
 intervals return a no-op stop without registering a subscriber.
 ]]

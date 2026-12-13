@@ -92,7 +92,7 @@ export type Codec<T> = {
 	]]
 	Format: (value: T, describe: ((instance: Instance) -> string)?) -> string,
 	--[[
-	Display label returned by `ValueTypes.format` when `value` is `nil` (for example `"None"` or `"Default"`).
+	Display label returned by `ValueTypes.Format` when `value` is `nil` (for example `"None"` or `"Default"`).
 	]]
 	none: string?,
 	--[[
@@ -280,7 +280,7 @@ function Codecs.IsAvailable(Kind: string): boolean
 end
 
 --[[
-Returns the runtime datatype tag of `value` via `Interfacer.Compat.typeof`.
+Returns the runtime datatype tag of `value` via `Interfacer.Compat.Typeof`.
 ]]
 function Codecs.TypeTag(ValueLocal: Value): string
 	return Interfacer.Compat.TypeOf(ValueLocal)
@@ -396,7 +396,9 @@ end
 const function FormatUDim2(ValueLocal: UDim2): string
 	const XLocal = ValueLocal.X
 	const YLocal = ValueLocal.Y
-	return `\{{Codecs.Number(XLocal.Scale)}, {Codecs.Number(XLocal.Offset)}}, \{{Codecs.Number(YLocal.Scale)}, {Codecs.Number(YLocal.Offset)}}`
+	return `\{{Codecs.Number(XLocal.Scale)}, {Codecs.Number(XLocal.Offset)}}, \{{Codecs.Number(YLocal.Scale)}, {Codecs.Number(
+		YLocal.Offset
+	)}}`
 end
 
 const function Vector3Parts(ValueLocal: Vector3 | Vector3int16): { number }
@@ -1182,7 +1184,9 @@ RegisterNumeric("NumberRange", {
 	Count = 2,
 	Bounds = FLOAT32_BOUNDS,
 	Format = function(ValueLocal: NumberRange): string
-		return if ValueLocal.Min == ValueLocal.Max then Codecs.Number(ValueLocal.Min) else FormatList({ ValueLocal.Min, ValueLocal.Max })
+		return if ValueLocal.Min == ValueLocal.Max
+			then Codecs.Number(ValueLocal.Min)
+			else FormatList({ ValueLocal.Min, ValueLocal.Max })
 	end,
 	Split = function(ValueLocal: NumberRange): { number }
 		return { ValueLocal.Min, ValueLocal.Max }
@@ -1252,7 +1256,11 @@ RegisterCodec("PhysicalProperties", {
 			end
 			return PhysicalProperties.new(Nums[1], Nums[2], Nums[3], Nums[4], Nums[5])
 		end)
-		if not Succeeded and #Nums == 6 and string.find(string.lower(tostring(Physics)), "argument", 1, true) ~= nil then
+		if
+			not Succeeded
+			and #Nums == 6
+			and string.find(string.lower(tostring(Physics)), "argument", 1, true) ~= nil
+		then
 			Succeeded, Physics = pcall(function(): PhysicalProperties
 				return PhysicalProperties.new(Nums[1], Nums[2], Nums[3], Nums[4], Nums[5])
 			end)
@@ -1309,9 +1317,13 @@ RegisterCodec("DateTime", {
 
 RegisterCodec("TweenInfo", {
 	Format = function(ValueLocal: TweenInfo): string
-		const Out = { `{Codecs.Number(ValueLocal.Time)} s`, ValueLocal.EasingStyle.Name, ValueLocal.EasingDirection.Name }
+		const Out =
+			{ `{Codecs.Number(ValueLocal.Time)} s`, ValueLocal.EasingStyle.Name, ValueLocal.EasingDirection.Name }
 		if ValueLocal.RepeatCount ~= 0 then
-			table.insert(Out, if ValueLocal.RepeatCount < 0 then "repeats forever" else `repeats {ValueLocal.RepeatCount}`)
+			table.insert(
+				Out,
+				if ValueLocal.RepeatCount < 0 then "repeats forever" else `repeats {ValueLocal.RepeatCount}`
+			)
 		end
 		if ValueLocal.Reverses then
 			table.insert(Out, "reverses")

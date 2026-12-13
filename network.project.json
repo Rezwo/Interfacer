@@ -1,0 +1,13 @@
+{
+  "name": "SyncAcceptance",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Interfacer": { "$path": "src" }
+    },
+    "ServerScriptService": { "CheckSync": { "$path": "verification/network/Check.server.luau" } },
+    "StarterPlayer": {
+      "StarterPlayerScripts": { "CheckSync": { "$path": "verification/network/Check.client.luau" } }
+    }
+  }
+}

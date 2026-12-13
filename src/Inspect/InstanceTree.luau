@@ -6,7 +6,7 @@ attaches property and leaf-chevron listeners only on root children and actively 
 instances via `DescendantRemoving`, and optionally builds or accepts an `InstanceProperties` pane adapter.
 
 ```luau
-local tree = InstanceTree.adapter({
+local tree = InstanceTree.Adapter({
 	root = workspace,
 	properties = true,
 })
@@ -34,7 +34,7 @@ const Testing = require("./Testing")
 type ExplorerNode = ExplorerTypes.ExplorerNode
 
 --[[
-Configuration table accepted by `InstanceTree.adapter`.
+Configuration table accepted by `InstanceTree.Adapter`.
 ]]
 export type Options = {
 	Root: Instance,
@@ -61,7 +61,7 @@ export type Options = {
 }
 
 --[[
-Live instance explorer adapter handle returned by `InstanceTree.adapter`.
+Live instance explorer adapter handle returned by `InstanceTree.Adapter`.
 ]]
 export type Adapter = ExplorerTypes.ExplorerAdapterBase & {
 	--[[
@@ -123,7 +123,11 @@ const function ReadProp(InstanceLocal: Instance, Property: string): any
 	return (InstanceLocal :: any)[Property]
 end
 
-const function ConnectPropChanged(InstanceLocal: Instance, PropertyLocal: string, Callback: () -> ()): RBXScriptConnection
+const function ConnectPropChanged(
+	InstanceLocal: Instance,
+	PropertyLocal: string,
+	Callback: () -> ()
+): RBXScriptConnection
 	return InstanceLocal:GetPropertyChangedSignal(PropertyLocal :: any):Connect(Callback)
 end
 
@@ -202,7 +206,7 @@ const function GetDescendantsLocal(Container: Instance): { Instance }
 end
 
 --[[
-Creates a live `ExplorerAdapter` over `options.root`. Assigns stable ids while instances stay descendants of `root`,
+Creates a live `ExplorerAdapter` over `options.Root`. Assigns stable ids while instances stay descendants of `root`,
 attaches property and `ChildAdded`/`ChildRemoved` listeners only on root children and actively watched branches,
 cleans up removed descendants on `DescendantRemoving`, and backs active class/selector searches with
 `CollectionService:CreateCollection` when available (synchronous `search` plus chunked `searchAsync` capped at
@@ -598,9 +602,9 @@ function InstanceTree.Adapter(OptionsLocal: Options): Adapter
 		if OptionsLocal.properties == true then
 			Properties = InstanceProperties.Adapter({ Instance = Lookup })
 		elseif type(OptionsLocal.properties) == "function" then
-			Properties = (OptionsLocal.properties :: (instance: (id: string) -> Instance?) -> ExplorerTypes.PropertyAdapter)(
-				Lookup
-			)
+			Properties = (
+				OptionsLocal.properties :: (instance: (id: string) -> Instance?) -> ExplorerTypes.PropertyAdapter
+			)(Lookup)
 		elseif type(OptionsLocal.properties) == "table" then
 			const PropOptions = table.clone(OptionsLocal.properties :: any)
 			if PropOptions.Instance == nil then
@@ -742,7 +746,8 @@ function InstanceTree.Adapter(OptionsLocal: Options): Adapter
 			return Run(Found)
 		end
 
-		const Rename, Move, Delete, Paste = OptionsLocal.Rename, OptionsLocal.Move, OptionsLocal.Delete, OptionsLocal.Paste
+		const Rename, Move, Delete, Paste =
+			OptionsLocal.Rename, OptionsLocal.Move, OptionsLocal.Delete, OptionsLocal.Paste
 		const Copyable = OptionsLocal.Copyable
 		const CustomSort = OptionsLocal.Sort
 
@@ -924,7 +929,9 @@ function InstanceTree.Adapter(OptionsLocal: Options): Adapter
 			Icon = if OptionsLocal.Icon ~= nil
 				then function(Node: ExplorerNode): string?
 					const InstanceLocal = Instances[Node.Id]
-					return if InstanceLocal ~= nil then (OptionsLocal.Icon :: (Instance) -> string?)(InstanceLocal) else nil
+					return if InstanceLocal ~= nil
+						then (OptionsLocal.Icon :: (Instance) -> string?)(InstanceLocal)
+						else nil
 				end
 				else nil,
 			Watch = function(Id: string, Changed: () -> ()): () -> ()
