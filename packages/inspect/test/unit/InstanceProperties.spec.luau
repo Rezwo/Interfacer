@@ -476,7 +476,7 @@ ctest(
 		expect.eq(byName.Transparency.Type.Kind, "number")
 		expect.eq(byName.Color.Type.Kind, "Color3")
 		expect.eq(byName.Size.Type.Kind, "Vector3")
-		expect.eq(byName.CFrame.type.Kind, "CFrame")
+		expect.eq(byName.CFrame.Type.Kind, "CFrame")
 		expect.eq(byName.Material.Type.Kind, "EnumItem")
 		expect.eq(byName.Material.Type.Enum, "Material")
 		expect.eq(byName.Parent.ReadOnly, InstanceProperties.PARENT, "moving is the explorer's drag")
@@ -792,6 +792,7 @@ ctest("instance properties · watchLimit FIFO promotion, Destroying cleanup, and
 		expect.eq(p3Tags, 0, "p3 queued behind limit=1")
 
 		p1:Destroy()
+		Helpers.frames(1) -- Deliver deferred Destroying before observing teardown.
 		p2:AddTag("B2")
 		expect(
 			advanceUntil(function(): boolean

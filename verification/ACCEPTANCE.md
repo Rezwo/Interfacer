@@ -1,13 +1,13 @@
 # Verification at 303c0604
 
-The headless and build checks pass. Native acceptance remains open. The verification machine had Roblox Player and no Roblox Studio executable. No Studio behavior or frame-time claim follows from the build checks.
+Roblox Studio 0.750.0.7502041 passed the source-based Play suites and the two-client Sync fixture on Windows. Some cases run on both server and client.
 
-| Sert project | Passed headless | Engine only |
-| --- | ---: | ---: |
-| Core | 649 | 11 |
-| Primitives | 179 | 66 |
-| Inspect | 38 | 12 |
-| Total | 866 | 89 |
+| Sert project | Headless passes | Headless skips | Studio server passes | Studio client passes |
+| --- | ---: | ---: | ---: | ---: |
+| Core | 649 | 11 | 8 | 3 |
+| Primitives | 179 | 66 | 42 | 67 |
+| Inspect | 38 | 12 | 12 | 12 |
+| Total | 866 | 89 | 62 | 82 |
 
 ## Reproduce
 
@@ -29,18 +29,24 @@ python verification/CheckModel.py dist/Interfacer.rbxm
 
 Use these individual commands during development. Review source diffs before refreshing SOURCE_IDENTITIES.json and DISTRIBUTION.json. The latter covers all tracked files except itself. The hashes-only mode skips runtime testing. EXPORT_AUDIT.json, STYLE_CLEANUP.json and FLUX_V052_PORT.md describe previous checkpoints.
 
-## Native checks still required
+## Studio verification
 
-Run the following on a Studio host. Record Studio version, signal behavior, client/server outcomes and skips. Repeat with immediate and deferred engine events. Check for script errors, orphan UI, stuck focus, stale callbacks and leaked connections.
+The three Play suites passed 144 executions with zero failures or skips. The gamepad dismissal fixture uses a mounted screen, and the reflection check reads the PascalCase CFrame type. Visibility, layout, selection and destruction tests allow Roblox to deliver deferred events before asserting the result.
+
+Sert 0.4.0 uses the client count to decide how many reports to expect. Its Play launch produced one local client here. Use one client with Sert and Studio's Server & Clients mode for the separate multiplayer fixture.
 
 ```sh
-python tools/sert.py studio --mode play --clients 2
-python tools/sert.py --root packages/primitives studio --suite ui
-python tools/sert.py --root packages/inspect studio --suite ui
+python tools/sert.py studio --mode play --clients 1
+python tools/sert.py --root packages/primitives studio --suite ui --clients 1
+python tools/sert.py --root packages/inspect studio --suite ui --clients 1
 rojo build network.project.json -o build/Sync.rbxl
 ```
 
-Open Sync.rbxl in Studio. Start Server & Clients with two clients. Wait for SYNC SERVER PASS and a SYNC CLIENT PASS from each client. The fixture checks initial readiness, shared state, per-player replacements, optimistic rejection, rollback and isolation. Also run the packaged model from ReplicatedStorage. Check for zero Sync remotes before first use, one shared pair after declaration, correct late join behavior and clean disconnects. Test modal focus restoration with keyboard, touch and gamepad. Scroll and resize both variable-height collections under UIScale, hide and restore their ScreenGui, then destroy their owner. The two HiddenIdle cases require real CanvasPosition changes with no hidden reconciliations.
+Open Sync.rbxl in Studio. Start Server & Clients with two clients. Wait for SYNC SERVER PASS and a SYNC CLIENT PASS from each client. The fixture checks initial readiness, shared state, per-player replacements, optimistic rejection, rollback and isolation. The run produced all three pass markers.
+
+The packaged model passed all 144 executions in Immediate mode and all 144 in Deferred mode. To reproduce these checks, use a temporary copy of each test project. Change the ReplicatedStorage Interfacer path to point at dist/Interfacer.rbxm relative to the project file. Set Workspace.SignalBehavior in each Rojo project to Immediate, then Deferred, and run the Play suites in each configuration.
+
+Further manual coverage includes late joins and disconnects, physical gamepad and touch input, and sustained frame-time profiling. The gamepad dismissal test injects a button action. Both HiddenIdle cases use real CanvasPosition changes with no hidden reconciliations.
 
 ## Performance
 

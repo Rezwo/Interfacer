@@ -81,11 +81,11 @@ ctest("geometry · measure reacts to runtime UIScale.Scale, ChildAdded/ChildRemo
 	const measured = Geometry.Measure(frame)
 	expect.near(measured:Get().X, 200, 1, "initial measure divides scaled AbsoluteSize back to offset width")
 	scale.Scale = 0.5
-	Helpers.frames(1)
+	Helpers.frames(2)
 	expect.near(measured:Get().X, 200, 1, "measure reacts to UIScale.Scale change without Geometry.sync()")
 
 	scale.Parent = nil
-	Helpers.frames(1)
+	Helpers.frames(2)
 	expect.near(measured:Get().X, 200, 1, "measure reacts to UIScale ChildRemoved")
 
 	measured:Destroy()

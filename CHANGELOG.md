@@ -4,7 +4,7 @@
 
 - Replace the partial Flux port with the full 303c0604 runtime, network Sync, typed directives and callback-scoped tracking. This breaks previous callers.
 - Load Primitives and Inspect on demand from the same Interfacer model. Rebuild modal dialogs with Presence and Overlay. Share Virtualizer geometry across keyed and reusable collections.
-- Add the migration guide, audit rules, headless suites, compile-fail fixtures, two-client acceptance place and reproducible comparisons. Studio execution remains pending.
+- Add the migration guide, audit rules, headless suites, compile-fail fixtures, two-client acceptance place and reproducible comparisons.
 
 ## Earlier public 0.5.2 port
 

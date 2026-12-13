@@ -662,6 +662,7 @@ ctest("instance tree · Studio root.Destroying, deep changedAbove isolation, sel
 			propFired += 1
 		end)
 		staged.Root:Destroy()
+		Helpers.frames(1) -- Deliver deferred Destroying before observing teardown.
 		expect.eq(seam.ListenerCount(tree), 0, "root.Destroying disconnects all listeners")
 		staged.alpha.Name = "AfterRootDestroy"
 		settle(0.1)

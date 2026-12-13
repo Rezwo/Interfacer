@@ -48,7 +48,7 @@ Use Primitives for input, focus, overlays, dialogs and virtual lists. Inspect pr
 
 - [Migration guide and worked examples](skills/interfacer/references/migration.md)
 - [Namespace and type index](skills/interfacer/references/api.md)
-- [Verification, timing and pending Studio checks](verification/ACCEPTANCE.md)
+- [Verification, timing and Studio results](verification/ACCEPTANCE.md)
 - [Project coding skill and static auditor](skills/interfacer/SKILL.md)
 - [Credits and licenses](NOTICE.md)
 

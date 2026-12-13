@@ -127,12 +127,12 @@ ctest(
 		end)
 		expect.eq(deferredCalls, 0, "does not fire while hidden")
 		hiddenChild.Visible = true
-		Interfacer.Flush()
+		Helpers.frames(1)
 		expect.eq(deferredCalls, 1, "fires once when becoming visible")
 		expect.eq(seenCtx, "onceCtx", "Visible.once preserves captured Interfacer context")
 		hiddenChild.Visible = false
 		hiddenChild.Visible = true
-		Interfacer.Flush()
+		Helpers.frames(1)
 		expect.eq(deferredCalls, 1, "never fires a second time")
 
 		const doomed = Interfacer.New "Frame" { Visible = false, Size = UDim2.fromOffset(40, 40), Parent = gui }
@@ -141,7 +141,7 @@ ctest(
 			doomedCalls += 1
 		end)
 		doomed:Destroy()
-		Interfacer.Flush()
+		Helpers.frames(1)
 		expect.eq(doomedCalls, 0, "Destroying cancels pending Visible.once")
 		gui:Destroy()
 	end
@@ -185,7 +185,7 @@ ctest("visible · Visible.new sets shown to false when root is destroyed", funct
 	end)
 	expect.eq(shown:Get(), true)
 	frame:Destroy()
-	Interfacer.Flush()
+	Helpers.frames(1)
 	expect.eq(shown:Get(), false)
 	scope:Destroy()
 	gui:Destroy()

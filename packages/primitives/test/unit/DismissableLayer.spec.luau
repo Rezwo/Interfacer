@@ -340,7 +340,7 @@ ctest("dismissable layer · passes outside press through unless told to catch it
 	expect.eq(catcher.Size, UDim2.fromScale(1, 1))
 	expect.eq(catcher.ZIndex, 2, "just under the element's branch")
 	root.ZIndex = 9
-	Interfacer.Flush()
+	Helpers.frames(1)
 	expect.eq(catcher.ZIndex, 8, "catcher ZIndex follows branch ZIndex reactively")
 	blocking:Destroy()
 	expect.eq(Helpers.catcher(gui), nil, "gone with the layer")
@@ -414,7 +414,10 @@ ptest("dismissable layer · takes only gamepad B and leaves Escape to the game",
 	const triggerAction = Testing.Seam("DismissableLayer").TriggerAction
 	local dismissed = 0
 	const scope, layer = Interfacer.Scope(function()
+		const gui = Helpers.screen("InterfacerPrimitives.GamepadDismissSpec")
+		Interfacer.Cleanup(gui)
 		const frame = Instance.new("Frame")
+		frame.Parent = gui
 		return DismissableLayer.New(frame, {
 			OnDismiss = function()
 				dismissed += 1

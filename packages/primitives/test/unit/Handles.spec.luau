@@ -63,6 +63,7 @@ ctest("instance handles · forgets an instance once it is destroyed", function()
 	expect.eq(registry[button], "handle")
 
 	button:Destroy()
+	Helpers.frames(1)
 	expect.eq(registry[button], nil, "Destroying drops the entry")
 	expect(Handles.IsEmpty(registry), "and leaves nothing behind")
 end)

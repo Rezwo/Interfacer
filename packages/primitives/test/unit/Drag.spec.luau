@@ -191,6 +191,7 @@ ctest(
 		PointerSeam.DispatchMove(fakeTouch1)
 		expect.eq(scroller.ScrollingEnabled, false, "claim disables ancestor ScrollingEnabled")
 		target1:Destroy()
+		Helpers.frames(1)
 		expect.eq(scroller.ScrollingEnabled, true, "target Destroying restores ancestor ScrollingEnabled")
 
 		const target2 = Interfacer.New "Frame" { Size = UDim2.fromOffset(120, 40), Parent = scroller }

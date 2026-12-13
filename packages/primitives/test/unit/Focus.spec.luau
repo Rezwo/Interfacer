@@ -26,6 +26,7 @@ ctest("focus · Focus.blankSelectionImage shares a single unowned frame and recr
 	expect.eq(a.Name, "InterfacerPrimitives.NoSelectionImage")
 	expect.eq(a.BackgroundTransparency, 1)
 	a:Destroy()
+	Helpers.frames(1)
 	const recreated = Focus.BlankSelectionImage()
 	expect(recreated ~= a, "recreates after external destruction")
 end)
@@ -605,10 +606,13 @@ ptest("focus · within press or selection inside gives a region the keys, and an
 	expect.eq(gate.Focused:Get(), false, "and one on something drawn over the region")
 
 	GuiService.SelectedObject = row
+	Helpers.frames(1)
 	expect.eq(gate.Focused:Get(), true, "gamepad selection on a row gives the keys")
 	GuiService.SelectedObject = outside
+	Helpers.frames(1)
 	expect.eq(gate.Focused:Get(), false, "selection moving away takes them")
 	GuiService.SelectedObject = nil
+	Helpers.frames(1)
 
 	tap(row)
 	box:CaptureFocus()

@@ -553,6 +553,7 @@ ptest("layer host · replaced empty collectors are destroyed and cannot be repar
 
 	Interfacer.Responsive.Platform:Set("vr")
 	Interfacer.Flush()
+	Helpers.frames(1)
 	expect.eq(built.window.Parent, overlayGui, "content host moved to overlay collector")
 	expect.eq(contentDestroyed, true, "empty replaced content collector fired Destroying")
 	expect.eq(oldContentGui.Enabled, false)
@@ -580,6 +581,7 @@ ptest("layer host · replaced empty collectors are destroyed and cannot be repar
 	end)
 	Interfacer.Responsive.Platform:Set("pc")
 	Interfacer.Flush()
+	Helpers.frames(1)
 	const desktopContentGui = built2.window.Parent :: ScreenGui
 	expect(desktopContentGui ~= vrOverlayGui, "leaving vr moves content host back to desktop collector")
 	expect.eq(overlayDestroyed, true, "empty replaced overlay collector fired Destroying")
