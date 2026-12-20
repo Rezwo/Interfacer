@@ -150,13 +150,14 @@ const function CanWait(): boolean
 	elseif IS_ROBLOX then
 		return true
 	end
-	local Level, Bottom = 2, nil
+	local Level = 2
+	local Bottom: ((...any) -> ...any)? = nil
 	while true do
 		const Callback = debug.info(Level, "f")
 		if Callback == nil then
 			break
 		end
-		Bottom, Level = Callback, Level + 1
+		Bottom, Level = Callback :: (...any) -> ...any, Level + 1
 	end
 	if Bottom == nil or debug.info(Bottom, "s") == "[C]" then
 		return true

@@ -977,13 +977,15 @@ function InstanceProperties.Adapter(OptionsLocal: Options): Adapter
 			end)
 		end
 
-		local Built: Adapter
+		local Built: Adapter? = nil
 		Interfacer.Cleanup(function()
 			if not Alive then
 				return
 			end
 			Alive = false
-			ActiveAdapters[Built] = nil
+			if Built then
+				ActiveAdapters[Built] = nil
+			end
 			PollSlot.Cancel()
 			table.clear(WaitQueue)
 			WaitHead = 1
@@ -1022,7 +1024,7 @@ function InstanceProperties.Adapter(OptionsLocal: Options): Adapter
 			return Each(InstancesLocal, Apply)
 		end
 
-		Built = table.freeze({
+		const Result: Adapter = {
 			Properties = Properties,
 			Get = Get,
 			Watch = Watch,
@@ -1159,8 +1161,10 @@ function InstanceProperties.Adapter(OptionsLocal: Options): Adapter
 			Destroy = function(_self: any)
 				ScopeLocal:Destroy()
 			end,
-		})
-		ActiveAdapters[Built] = {
+		}
+		table.freeze(Result)
+		Built = Result
+		ActiveAdapters[Result] = {
 			WaitQueueState = function(): (number, number, number)
 				local Entries = 0
 				for _ in WaitQueue do
@@ -1169,7 +1173,7 @@ function InstanceProperties.Adapter(OptionsLocal: Options): Adapter
 				return Entries, WaitHead, WaitTail
 			end,
 		}
-		return Built
+		return Result
 	end)
 	return AdapterLocal
 end

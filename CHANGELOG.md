@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.2.0-preview.1
+
+- Resolve 27 type diagnostics reported by Roblox Studio in Interfacer's graph, clock, edit, inspection and layout modules.
 
 - Replace the partial Flux port with the full 303c0604 runtime, network Sync, typed directives and callback-scoped tracking. This breaks previous callers.
 - Load Primitives and Inspect on demand from the same Interfacer model. Rebuild modal dialogs with Presence and Overlay. Share Virtualizer geometry across keyed and reusable collections.

@@ -143,7 +143,7 @@ const function LayoutReadyLocal(Element: GuiObject, OnReady: () -> (), OptionsLo
 		-- A server (the Open Cloud runner) never renders, so it steps on the Heartbeat.
 		const RunService = game:GetService("RunService")
 		-- layout frame: the layout is read on the engine's frames, which a manual clock can't stand in for.
-		Track((if RunService:IsClient() then RunService.PreRender else RunService.Heartbeat):Connect(function()
+		const function OnFrame()
 			if Stopped then
 				return
 			end
@@ -183,7 +183,12 @@ const function LayoutReadyLocal(Element: GuiObject, OnReady: () -> (), OptionsLo
 			if Stable >= Need then
 				Ready()
 			end
-		end))
+		end
+		if RunService:IsClient() then
+			Track(RunService.PreRender:Connect(OnFrame))
+		else
+			Track(RunService.Heartbeat:Connect(OnFrame))
+		end
 	end
 
 	if Testing.IsTracking() then

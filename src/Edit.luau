@@ -397,7 +397,9 @@ const function SplitLocal(PropsLocal: any, Keys: any, ...: any): ...any
 	end
 	return table.unpack(Results, 1, CountLocal + 1)
 end
-const function IsTakeableChild(Value: any, Seen: { [any]: boolean }?): boolean
+type SeenSet = { [any]: boolean? }
+
+const function IsTakeableChild(Value: any, Seen: SeenSet?): boolean
 	if KindOf(Value) == "Instance" then
 		return (Value :: Instance):IsA("GuiObject")
 	elseif IsNode(Value) or Bind.IsPortal(Value) then
@@ -411,7 +413,7 @@ const function IsTakeableChild(Value: any, Seen: { [any]: boolean }?): boolean
 	then
 		return false
 	end
-	const NamespaceValue = Seen or {}
+	const NamespaceValue: SeenSet = Seen or {}
 	NamespaceValue[Value] = true
 	local Succeeded = false
 	for Key, Sv in Value do
@@ -440,7 +442,7 @@ const function SortedIntKeys(Record: { [any]: any }, Filter: boolean, Rest: { [a
 	end
 	return Keys
 end
-const function AppendOrdered(Taken: { any }, ChildLocal: any, OrderFrom: number, Seen: { [any]: boolean }?)
+const function AppendOrdered(Taken: { any }, ChildLocal: any, OrderFrom: number, Seen: SeenSet?)
 	if KindOf(ChildLocal) == "Instance" then
 		const Place = #Taken + 1
 		Bind.SetAutoOrder(ChildLocal, OrderFrom + Place)
@@ -448,7 +450,7 @@ const function AppendOrdered(Taken: { any }, ChildLocal: any, OrderFrom: number,
 	elseif IsNode(ChildLocal) or Bind.IsPortal(ChildLocal) then
 		Taken[#Taken + 1] = ChildLocal
 	elseif not (Seen and Seen[ChildLocal]) then
-		const NamespaceValue = Seen or {}
+		const NamespaceValue: SeenSet = Seen or {}
 		NamespaceValue[ChildLocal] = true
 		for _, Key in SortedIntKeys(ChildLocal, false, nil) do
 			AppendOrdered(Taken, ChildLocal[Key], OrderFrom, NamespaceValue)
@@ -1045,8 +1047,8 @@ const function CollectNestedPlans(
 	PropsLocal: Type.Map<any>,
 	State: EditState,
 	NestedKeys: { number },
-	Seen: { [any]: boolean }?,
-	Collect: (Instance, Type.Map<any>, EditState, { [any]: boolean }?) -> EditPlan?
+	Seen: SeenSet?,
+	Collect: (Instance, Type.Map<any>, EditState, SeenSet?) -> EditPlan?
 ): { [number]: EditPlan }
 	if State.SeenProps == nil then
 		const SeenMap: { [any]: boolean } = {}
@@ -1058,7 +1060,7 @@ const function CollectNestedPlans(
 		State.SeenProps = SeenMap
 	end
 	table.sort(NestedKeys)
-	const Np: { [number]: EditPlan }, Visited = {}, Seen or {}
+	const Np: { [number]: EditPlan }, Visited: SeenSet = {}, Seen or {}
 	Visited[PropsLocal] = true
 	for Index = #NestedKeys, 1, -1 do
 		const Key = NestedKeys[Index]
@@ -1071,7 +1073,7 @@ const function CollectProps(
 	TargetInstance: Instance,
 	PropsLocal: Type.Map<any>,
 	State: EditState,
-	Seen: { [any]: boolean }?
+	Seen: SeenSet?
 ): EditPlan?
 	if Seen and Seen[PropsLocal] then
 		return nil
@@ -1416,7 +1418,7 @@ const Constructors: ConstructorMap = setmetatable({} :: ConstructorMap, {
 })
 
 const EMPTY_PORTALS: { any } = table.freeze({} :: { any })
-const function WalkPortals(Item: any, Into: { any }?, Seen: { [any]: boolean }?)
+const function WalkPortals(Item: any, Into: { any }?, Seen: SeenSet?)
 	if Into ~= nil then
 		while IsNode(Item) do
 			Item = Get(Item)
@@ -1447,7 +1449,7 @@ const function WalkPortals(Item: any, Into: { any }?, Seen: { [any]: boolean }?)
 			end
 		end):Peek()
 	elseif type(Item) == "table" and KindOf(Item) ~= "Instance" and not (Seen and Seen[Item]) then
-		const NamespaceValue = Seen or {}
+		const NamespaceValue: SeenSet = Seen or {}
 		NamespaceValue[Item] = true
 		for _, ChildLocal in Item do
 			WalkPortals(ChildLocal, Into, NamespaceValue)

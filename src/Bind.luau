@@ -1589,7 +1589,7 @@ const function ClearPortalMounted(StateLocal: { [string]: any })
 	end
 	table.clear(StateLocal.MountedInstances)
 end
-const function MountPortalItem(StateLocal: { [string]: any }, Target: Instance, Item: any, Seen: { [any]: boolean }?)
+const function MountPortalItem(StateLocal: { [string]: any }, Target: Instance, Item: any, Seen: { [any]: boolean? }?)
 	if IsInstance(Item) then
 		EnsureParentSlots(Target)
 		PlaceChildOrder(Target, Item)
@@ -1612,7 +1612,7 @@ const function MountPortalItem(StateLocal: { [string]: any }, Target: Instance, 
 	elseif IsPortal(Item) then
 		StateLocal.SubCleanups[#StateLocal.SubCleanups + 1] = MountPortal(Item)
 	elseif type(Item) == "table" and not (Seen and Seen[Item]) then
-		const Visited = Seen or {}
+		const Visited: { [any]: boolean? } = Seen or {}
 		Visited[Item] = true
 		for _, Subscription in Item do
 			MountPortalItem(StateLocal, Target, Subscription, Visited)

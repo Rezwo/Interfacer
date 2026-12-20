@@ -281,7 +281,7 @@ function InstanceTree.Adapter(OptionsLocal: Options): Adapter
 		end
 
 		const Roots = Interfacer.Signal({} :: { ExplorerNode })
-		const Watchers: { [string]: { [() -> ()]: () -> () } } = {}
+		const Watchers: { [string]: { [() -> ()]: (() -> ())? } } = {}
 		const WatchFlushes: { [() -> ()]: () -> () } = {}
 		const RootWatchers: { [() -> ()]: number } = {}
 
@@ -961,7 +961,7 @@ function InstanceTree.Adapter(OptionsLocal: Options): Adapter
 				if InstanceLocal == nil or not InstanceLocal:IsDescendantOf(Root) then
 					return function() end
 				end
-				const Set = Watchers[Id] or {}
+				const Set: { [() -> ()]: (() -> ())? } = Watchers[Id] or {}
 				Watchers[Id] = Set
 				const OkKids, Children = pcall(InstanceLocal.GetChildren, InstanceLocal)
 				for _, Child in if OkKids then Children else {} do

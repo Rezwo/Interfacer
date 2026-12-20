@@ -967,7 +967,7 @@ do
 					DropDep(OldS, NodeLocal, OldBack)
 				end
 			else
-				const Tail, WasBusy = if TailBusy then {} else OldTail, TailBusy
+				const Tail: { any }, WasBusy = if TailBusy then {} else OldTail, TailBusy
 				TailBusy = true
 				table.move(NodeLocal, SourceIndex, Last - 1, 1, Tail)
 				local Key, PrevJ = SourceIndex, 1
@@ -1549,7 +1549,8 @@ do
 	@native
 	function PullGraph(Root: any)
 		const PNode, WasBusy = TrackingNode, PullPoolBusy
-		const StackNodes, StackIndices = if WasBusy then {} else PullPoolNode, if WasBusy then {} else PullPoolI
+		const StackNodes: { any } = if WasBusy then {} else PullPoolNode
+		const StackIndices = if WasBusy then {} else PullPoolI
 		TrackingNode, PullPoolBusy, StackNodes[1], StackIndices[1] = nil, true, Root, InitSlot(Root)
 		local StackPointer = 1
 		while StackPointer > 0 do
@@ -2735,12 +2736,13 @@ const function OnHook(NodeLocal: node, Which: number, Callback: () -> ()): any?
 	if IsDisposed(NodeLocal) then
 		return nil
 	end
-	const H = NodeLocal.Hooks or { [3] = IsNodeObserved(NodeLocal) }
+	-- Slots 1 and 2 hold callbacks, while slot 3 tracks observation.
+	const H: { [number]: boolean | (() -> ()) } = NodeLocal.Hooks or { [3] = IsNodeObserved(NodeLocal) }
 	if NodeLocal.Hooks == nil then
 		NodeLocal.Hooks, LiveHooks, HasHooks = H, LiveHooks + 1, true
 	end
-	const Previous: (() -> ())? = H[Which]
-	H[Which] = if Previous
+	const Previous = H[Which]
+	H[Which] = if type(Previous) == "function"
 		then function()
 			Previous()
 			Callback()

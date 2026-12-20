@@ -52,7 +52,8 @@ const RETRY_DELAYS = { 0.5, 1.5 }
 const MAX_KEY_RETRIES = 2
 const CAPACITY = 512
 const MAX_PARAMS_POOL = 16
-const EMPTY_OPTIONS: Options = table.freeze({})
+const EMPTY_OPTIONS: Options = {}
+table.freeze(EMPTY_OPTIONS)
 local WarnedFallback = false
 
 const TextMeasure = {}

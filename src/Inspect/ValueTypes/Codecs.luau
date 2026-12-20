@@ -171,7 +171,8 @@ const INT32_MAX = INT32 - 1
 const INT53 = 2 ^ 53
 const FLOAT32_MAX = 3.4028234663852886e38
 const INT16_BOUNDS: Bounds = table.freeze({ Integer = true, Min = -INT16, Max = INT16 - 1 })
-const FLOAT32_BOUNDS: Bounds = table.freeze({ Min = -FLOAT32_MAX, Max = FLOAT32_MAX })
+const FLOAT32_BOUNDS: Bounds = { Min = -FLOAT32_MAX, Max = FLOAT32_MAX }
+table.freeze(FLOAT32_BOUNDS)
 
 const DEFAULT_AVAILABLE: { [string]: boolean } = table.freeze({
 	Axes = (Axes :: any) ~= nil and (Enum :: any) ~= nil,
